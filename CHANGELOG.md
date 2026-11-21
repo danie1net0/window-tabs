@@ -27,6 +27,19 @@ and versions follow [Semantic Versioning](https://semver.org).
 - Detached editor windows no longer get a strip of their own.
 - A tab's title gets its full width back when the mouse leaves it.
 - Refreshing the strip no longer checks the disk for project icons each time.
+- A window maximized on another monitor keeps its own restore size when a tab switch brings it over.
+- A project's badge and own icon are looked up again when it opens or closes, so a changed icon shows without
+  restarting the IDE.
+- Projects of the last session whose folder is gone no longer show a dimmed tab while the IDE reopens.
+- The tab under a still mouse shows its hover and close button after the strip refreshes, scrolls or a tab closes.
+- Trackpad scrolling moves the strip smoothly instead of in whole steps.
+
+### Changed
+
+- The strip finds a project's own icon on its own, and reads the last session and a window's saved size through
+  guarded calls, so a future IDE that drops those internal APIs loses a dimmed tab or a restore size at worst
+  instead of breaking the plugin.
+- The tab strip extension no longer overrides the platform's experimental `component` method.
 
 ## [0.2.0] - 2026-11-19
 

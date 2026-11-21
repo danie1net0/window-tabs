@@ -68,6 +68,8 @@ test:
 
 verify:
   stage: test
+  # Six IDE downloads on a cold runner have taken past the default hour.
+  timeout: 90 minutes
   # The IDEs it downloads on top of a restored cache would take too much disk, so this job starts clean.
   cache: []
   # Several GB of IDE downloads from JetBrains; a dropped connection is worth a second try.

@@ -136,13 +136,13 @@ class TabStripTest {
         val viewport = inViewport(strip, minimumWidth * 2)
         val step = strip.getScrollableUnitIncrement(Rectangle(), SwingConstants.HORIZONTAL, 1)
 
-        strip.scrollBy(1)
+        strip.scrollBy(1.0)
         assertEquals(Point(step, 0), viewport.viewPosition)
 
-        strip.scrollBy(-10)
+        strip.scrollBy(-10.0)
         assertEquals(Point(0, 0), viewport.viewPosition)
 
-        strip.scrollBy(100)
+        strip.scrollBy(100.0)
         assertEquals(Point(minimumWidth * 4, 0), viewport.viewPosition)
 
         val blockIncrement = strip.getScrollableBlockIncrement(viewport.viewRect, SwingConstants.HORIZONTAL, 1)
@@ -150,10 +150,35 @@ class TabStripTest {
     }
 
     @Test
+    fun `a trackpad's fractions of a notch add up instead of getting lost`() {
+        val strip = strip(6)
+        val viewport = inViewport(strip, minimumWidth * 2)
+        val step = strip.getScrollableUnitIncrement(Rectangle(), SwingConstants.HORIZONTAL, 1)
+        val turn: Double = 1.0 / 8
+
+        strip.scrollBy(turn)
+        assertEquals(Point((step * turn).toInt(), 0), viewport.viewPosition)
+
+        strip.scrollBy(turn)
+        assertEquals(Point((step * turn * 2).toInt(), 0), viewport.viewPosition)
+    }
+
+    @Test
+    fun `tells its owner each time it lays the tabs out`() {
+        val strip = strip(2)
+        var layouts = 0
+        strip.laidOut = { layouts++ }
+
+        strip.doLayout()
+
+        assertEquals(1, layouts)
+    }
+
+    @Test
     fun `the wheel does nothing outside a viewport`() {
         val strip = strip(2)
 
-        strip.scrollBy(3)
+        strip.scrollBy(3.0)
 
         assertEquals(Point(0, 0), strip.location)
     }

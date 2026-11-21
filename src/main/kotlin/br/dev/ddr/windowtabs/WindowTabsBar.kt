@@ -61,6 +61,7 @@ public class WindowTabsBar(
     init {
         isOpaque = true
         border = JBUI.Borders.customLineBottom(EDGE)
+        tabs.laidOut = { refreshHover() }
 
         add(scrollPane(), BorderLayout.CENTER)
         add(newProjectButton(), BorderLayout.EAST)
@@ -114,9 +115,28 @@ public class WindowTabsBar(
         scrollPane.border = JBUI.Borders.empty()
         scrollPane.isOpaque = false
         scrollPane.viewport.isOpaque = false
-        scrollPane.addMouseWheelListener { wheel: MouseWheelEvent -> tabs.scrollBy(wheel.wheelRotation) }
+        scrollPane.addMouseWheelListener { wheel: MouseWheelEvent ->
+            tabs.scrollBy(wheel.preciseWheelRotation)
+            refreshHover()
+        }
 
         return scrollPane
+    }
+
+    /**
+     * The tab under the mouse shows as hovered, asked of the mouse itself each time so that tabs rebuilt, slid or
+     * scrolled under a mouse that has not moved still show it. A dragged tab keeps its look until it lands.
+     * When the mouse cannot say, as while the IDE shows its glass pane over the frame, the [event] that asked does.
+     */
+    private fun refreshHover(event: MouseEvent? = null) {
+        if (tabs.draggedTab != null) {
+            return
+        }
+
+        val mouse: Point? =
+            WindowTabsService.getInstance().mouseOver(tabs)
+                ?: event?.let { asked: MouseEvent -> SwingUtilities.convertPoint(asked.component, asked.point, tabs) }
+        tabs.components.filterIsInstance<Tab>().forEach { tab: Tab -> tab.hoverAt(mouse) }
     }
 
     /** Waits while a tab is dragged: the drop refreshes the strips anyway, and new tabs now would strand the drag. */
@@ -149,13 +169,16 @@ public class WindowTabsBar(
         rebuild()
     }
 
-    private fun view(tab: WindowTab): JPanel = panelFor(tab).apply { putClientProperty(KEY_PROPERTY, tab.key) }
+    private fun view(tab: WindowTab): JPanel {
+        val view: JPanel =
+            when (tab) {
+                is WindowTab.Open -> Tab(tab, tab.project == project)
+                is WindowTab.Reopening -> Placeholder(tab)
+            }
+        view.putClientProperty(KEY_PROPERTY, tab.key)
 
-    private fun panelFor(tab: WindowTab): JPanel =
-        when (tab) {
-            is WindowTab.Open -> Tab(tab, tab.project == project)
-            is WindowTab.Reopening -> Placeholder(tab)
-        }
+        return view
+    }
 
     private fun newProjectButton(): JBLabel {
         val button = JBLabel(AllIcons.General.Add)
@@ -217,7 +240,7 @@ public class WindowTabsBar(
 
                     override fun mouseExited(event: MouseEvent) {
                         closeButton.icon = AllIcons.Actions.Close
-                        updateHover(event)
+                        refreshHover(event)
                     }
                 },
             )
@@ -227,9 +250,11 @@ public class WindowTabsBar(
 
             val mouseHandler =
                 object : MouseAdapter() {
-                    override fun mouseEntered(event: MouseEvent): Unit = updateHover(event)
+                    override fun mouseEntered(event: MouseEvent): Unit = refreshHover(event)
 
-                    override fun mouseExited(event: MouseEvent): Unit = updateHover(event)
+                    override fun mouseExited(event: MouseEvent): Unit = refreshHover(event)
+
+                    override fun mouseMoved(event: MouseEvent): Unit = refreshHover(event)
 
                     override fun mousePressed(event: MouseEvent): Unit = press(event)
 
@@ -257,7 +282,7 @@ public class WindowTabsBar(
             val manager: RecentProjectsManagerBase = RecentProjectsManagerBase.getInstanceEx()
             val size: Int = JBUI.scale(ICON_SIZE)
 
-            if (ProjectBadge.hasOwnIcon(tab.key) { manager.hasCustomIcon(target) }) {
+            if (ProjectBadge.hasOwnIcon(tab.key) { ProjectBadge.hasIconFile(tab.key) }) {
                 return manager.getProjectIcon(tab.key, true, ICON_SIZE, target.name)
             }
 
@@ -346,11 +371,16 @@ public class WindowTabsBar(
         }
 
         /** Hiding a child only invalidates, so the tab lays out again or the title keeps the close button's room. */
-        private fun updateHover(event: MouseEvent) {
-            val point: Point = SwingUtilities.convertPoint(event.component, event.point, this)
-            hovered = contains(point)
-            closeButton.isVisible = hovered
-            balance.isVisible = hovered
+        fun hoverAt(point: Point?) {
+            val inside: Boolean = point != null && bounds.contains(point)
+
+            if (inside == hovered) {
+                return
+            }
+
+            hovered = inside
+            closeButton.isVisible = inside
+            balance.isVisible = inside
 
             revalidate()
             repaint()

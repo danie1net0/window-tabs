@@ -1,12 +1,14 @@
 package br.dev.ddr.windowtabs
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.awt.Color
 import java.awt.Component
 import java.awt.Graphics
 import java.awt.image.BufferedImage
+import java.nio.file.Files
 import javax.swing.Icon
 import kotlin.math.abs
 
@@ -128,6 +130,46 @@ class ProjectBadgeTest {
         assertEquals(Color(100, 0, 200), ProjectBadge.colorFor("/work/once", icon))
         assertEquals(1, reads)
         assertEquals(ProjectBadge.FALLBACK_COLOR, ProjectBadge.colorFor("/work/broken") { error("unreadable icon") })
+    }
+
+    @Test
+    fun `works the colour out again once the project is forgotten`() {
+        var reads = 0
+        val icon = {
+            reads++
+            halves(Color(100, 0, 200))
+        }
+        ProjectBadge.colorFor("/work/forgotten", icon)
+        ProjectBadge.hasOwnIcon("/work/forgotten") { true }
+
+        ProjectBadge.forget("/work/forgotten")
+
+        ProjectBadge.colorFor("/work/forgotten", icon)
+        assertEquals(2, reads)
+        assertFalse(ProjectBadge.hasOwnIcon("/work/forgotten") { false })
+    }
+
+    @Test
+    fun `finds a project's own icon as an svg or a png where the IDE keeps it`() {
+        val svg = Files.createTempDirectory("svg")
+        val png = Files.createTempDirectory("png")
+        val plain = Files.createTempDirectory("plain")
+        Files.createDirectories(svg.resolve(".idea"))
+        Files.createDirectories(png.resolve(".idea"))
+        Files.createDirectories(plain.resolve(".idea/icon.svg"))
+        Files.writeString(svg.resolve(".idea/icon.svg"), "<svg/>")
+        Files.writeString(png.resolve(".idea/icon.png"), "png")
+
+        val solution = Files.createTempDirectory("solution")
+        Files.createDirectories(solution.resolve(".idea/.idea.Shop.Web/.idea"))
+        Files.writeString(solution.resolve(".idea/.idea.Shop.Web/.idea/icon.svg"), "<svg/>")
+        Files.writeString(solution.resolve("Shop.Web.sln"), "")
+
+        assertTrue(ProjectBadge.hasIconFile(svg.toString()))
+        assertTrue(ProjectBadge.hasIconFile(png.toString()))
+        assertFalse(ProjectBadge.hasIconFile(plain.toString()))
+        assertTrue(ProjectBadge.hasIconFile(solution.resolve("Shop.Web.sln").toString()))
+        assertFalse(ProjectBadge.hasIconFile("loose.ipr"))
     }
 
     @Test

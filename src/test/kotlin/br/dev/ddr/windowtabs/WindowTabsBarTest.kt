@@ -16,9 +16,11 @@ import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
 import java.awt.Color
 import java.awt.Component
+import java.awt.Container
 import java.awt.Dialog
 import java.awt.Frame
 import java.awt.KeyboardFocusManager
+import java.awt.Point
 import java.awt.Window
 import java.awt.event.MouseEvent
 import java.awt.event.MouseListener
@@ -33,6 +35,24 @@ import javax.swing.SwingUtilities
 import javax.swing.ToolTipManager
 
 class WindowTabsBarTest : WindowTabsTestCase() {
+    /** Where the made-up mouse is over the strip: the events a test sends do not move the real one. */
+    private var mouseOverStrip: Point? = null
+    private lateinit var realMouseOver: (Container) -> Point?
+
+    override fun setUp() {
+        super.setUp()
+        realMouseOver = WindowTabsService.getInstance().mouseOver
+        WindowTabsService.getInstance().mouseOver = { _: Container -> mouseOverStrip }
+    }
+
+    override fun tearDown() {
+        try {
+            WindowTabsService.getInstance().mouseOver = realMouseOver
+        } finally {
+            super.tearDown()
+        }
+    }
+
     fun `test hidden while only one project is open`() {
         val bar = WindowTabsBar(project)
 
@@ -365,6 +385,77 @@ class WindowTabsBarTest : WindowTabsTestCase() {
         assertTrue(other.isDisposed)
     }
 
+    fun `test a tab rebuilt under a still mouse shows hover`() {
+        openAnotherProject("other")
+        val bar = laidOut(WindowTabsBar(project))
+        mouse(bar.tabs()[1], MouseEvent.MOUSE_MOVED, 10, 10)
+        val before = bar.tabs()[1]
+        assertTrue(before.closeButton().isVisible)
+        bar.addNotify()
+
+        WindowTabsService.getInstance().notifyChanged()
+        dispatchEvents()
+        bar.strip().doLayout()
+
+        assertNotSame(before, bar.tabs()[1])
+        assertTrue(bar.tabs()[1].closeButton().isVisible)
+        assertFalse(bar.tabs()[0].closeButton().isVisible)
+        bar.removeNotify()
+    }
+
+    fun `test the tab sliding under the mouse after a close shows hover`() {
+        val second = openAnotherProject("second")
+        openAnotherProject("third")
+        val bar = laidOut(WindowTabsBar(project))
+        mouse(bar.tabs()[1], MouseEvent.MOUSE_MOVED, bar.tabs()[1].width * 3 / 4, 10)
+        bar.addNotify()
+
+        WindowTabsService.getInstance().close(second)
+        dispatchEvents()
+        bar.strip().doLayout()
+
+        assertEquals(2, bar.tabs().size)
+        assertTrue(bar.tabs()[1].closeButton().isVisible)
+        bar.removeNotify()
+    }
+
+    fun `test the event shows where the mouse is when the mouse cannot say`() {
+        openAnotherProject("other")
+        val bar = laidOut(WindowTabsBar(project))
+        val second = bar.tabs()[1]
+
+        second.dispatchEvent(MouseEvent(second, MouseEvent.MOUSE_MOVED, 0, 0, 10, 10, 0, false))
+
+        assertTrue(second.closeButton().isVisible)
+        assertFalse(bar.tabs()[0].closeButton().isVisible)
+    }
+
+    fun `test leaving one tab for the next moves the hover along`() {
+        openAnotherProject("other")
+        val bar = laidOut(WindowTabsBar(project))
+        val first = bar.tabs()[0]
+        mouse(first, MouseEvent.MOUSE_MOVED, 10, 10)
+
+        mouse(first, MouseEvent.MOUSE_EXITED, first.width + 5, 10)
+
+        assertFalse(first.closeButton().isVisible)
+        assertTrue(bar.tabs()[1].closeButton().isVisible)
+    }
+
+    fun `test a dragged tab keeps its look while the strip lays out`() {
+        openAnotherProject("other")
+        val bar = laidOut(WindowTabsBar(project))
+        val first = bar.tabs()[0]
+        mouse(first, MouseEvent.MOUSE_MOVED, 10, 10)
+        press(first, 10)
+        move(first, first.width + 10)
+
+        bar.strip().doLayout()
+
+        assertTrue(first.closeButton().isVisible)
+        assertFalse(bar.tabs()[1].closeButton().isVisible)
+    }
+
     fun `test plus button runs the open project action`() {
         val calls = mutableListOf<AnActionEvent>()
         val recorder =
@@ -405,8 +496,8 @@ class WindowTabsBarTest : WindowTabsTestCase() {
         val bar = WindowTabsBar(project)
         bar.setSize(600, 30)
         bar.doLayout()
-        bar.tabs().forEach { tab: JPanel ->
-            tab.setSize(200, 30)
+        bar.tabs().forEachIndexed { index: Int, tab: JPanel ->
+            tab.setBounds(index * 200, 0, 200, 30)
             tab.doLayout()
         }
         mouse(bar.tabs()[0], MouseEvent.MOUSE_ENTERED, 10, 10)
@@ -638,6 +729,10 @@ class WindowTabsBarTest : WindowTabsTestCase() {
         horizontalPosition: Int,
         verticalPosition: Int,
     ) {
+        val strip: Component? = SwingUtilities.getAncestorOfClass(TabStrip::class.java, target)
+        strip?.let { found: Component ->
+            mouseOverStrip = SwingUtilities.convertPoint(target, horizontalPosition, verticalPosition, found)
+        }
         target.dispatchEvent(MouseEvent(target, eventId, 0, 0, horizontalPosition, verticalPosition, 0, false))
         SwingUtilities.invokeLater { }
     }

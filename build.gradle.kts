@@ -2,15 +2,16 @@ import org.jetbrains.changelog.Changelog
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.FailureLevel
+import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
     id("org.jetbrains.kotlin.jvm") version "2.4.10"
-    id("org.jetbrains.intellij.platform") version "2.19.0"
+    id("org.jetbrains.intellij.platform") version "2.20.1"
     id("org.jetbrains.changelog") version "2.5.0"
-    id("org.jetbrains.kotlinx.kover") version "0.9.8"
+    id("org.jetbrains.kotlinx.kover") version "0.9.11"
     id("org.jlleitschuh.gradle.ktlint") version "14.2.0"
     id("dev.detekt") version "2.0.0-alpha.6"
 }
@@ -36,6 +37,7 @@ tasks.withType<KotlinCompile>().configureEach {
         // Kotlin 2.4 warns that API 2.0 is deprecated; that version is the point, so keep the warning out of -Werror.
         freeCompilerArgs.add("-Xsuppress-version-warnings")
         allWarningsAsErrors = true
+        jvmDefault = JvmDefaultMode.NO_COMPATIBILITY
     }
 }
 
@@ -101,8 +103,12 @@ intellijPlatform {
                 .gradleProperty("verifyIdes")
                 .get()
                 .split(",")
-                .map { it.trim().split("-", limit = 2) }
-                .forEach { (code, version) -> create(IntelliJPlatformType.fromCode(code), version) }
+                .map { entry: String -> entry.trim().split("-", limit = 2) }
+                .forEach { (code: String, version: String) ->
+                    // Rider only resolves from its Maven artifacts; the installer route is unsupported for it.
+                    val type: IntelliJPlatformType = IntelliJPlatformType.fromCode(code)
+                    create(type, version) { useInstaller = type != IntelliJPlatformType.Rider }
+                }
         }
     }
 }

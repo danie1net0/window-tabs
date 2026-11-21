@@ -1,5 +1,6 @@
 package br.dev.ddr.windowtabs
 
+import com.intellij.icons.AllIcons
 import com.intellij.testFramework.PlatformTestUtil
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyInt
@@ -8,10 +9,14 @@ import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import java.awt.Container
+import java.awt.Dimension
 import java.awt.Frame
 import java.awt.GraphicsDevice
+import java.awt.Point
 import java.awt.Rectangle
 import java.nio.file.Files
+import javax.swing.JPanel
 
 class WindowTabsServiceTest : WindowTabsTestCase() {
     private val service get() = WindowTabsService.getInstance()
@@ -107,6 +112,32 @@ class WindowTabsServiceTest : WindowTabsTestCase() {
         assertEquals(1, service.tabs(project).size)
     }
 
+    fun `test a project opening forgets its badge`() {
+        var reads = 0
+        val icon = {
+            reads++
+            AllIcons.Actions.Close
+        }
+        ProjectBadge.colorFor(keyOf(project), icon)
+
+        service.projectOpened(project)
+        dispatchEvents()
+        ProjectBadge.colorFor(keyOf(project), icon)
+
+        assertEquals(2, reads)
+    }
+
+    fun `test the mouse is only asked about a component on screen`() {
+        val hidden = mock(Container::class.java)
+        val shown = mock(Container::class.java)
+        `when`(shown.isShowing).thenReturn(true)
+        `when`(shown.getMousePosition(true)).thenReturn(Point(4, 2))
+
+        assertNull(service.mouseOver(JPanel()))
+        assertNull(WindowTabsService.mouseOverShowing(hidden))
+        assertEquals(Point(4, 2), WindowTabsService.mouseOverShowing(shown))
+    }
+
     fun `test notifies listeners on the event thread`() {
         val calls = recordTabsChanged()
 
@@ -173,6 +204,40 @@ class WindowTabsServiceTest : WindowTabsTestCase() {
 
         verify(destination).bounds = Rectangle(2800, 420, 800, 600)
         verify(destination).extendedState = Frame.MAXIMIZED_BOTH
+    }
+
+    fun `test a target maximized on another screen keeps the size it had unmaximized`() {
+        val target = openAnotherProject("target")
+        val windowManager = fakeWindowManager()
+        val source = fakeFrame(Frame.MAXIMIZED_BOTH, Rectangle(1920, 0, 2560, 1440))
+        val destination = fakeFrame(Frame.NORMAL, Rectangle(0, 0, 800, 600), mock(GraphicsDevice::class.java))
+        `when`(windowManager.getFrame(project)).thenReturn(source)
+        `when`(windowManager.getFrame(target)).thenReturn(destination)
+        service.projectOpened(target)
+        dispatchEvents()
+        `when`(destination.extendedState).thenReturn(Frame.MAXIMIZED_BOTH)
+        `when`(destination.size).thenReturn(Dimension(1920, 1080))
+
+        service.switchTo(project, target)
+
+        verify(destination).bounds = Rectangle(2800, 420, 800, 600)
+        verify(destination).extendedState = Frame.MAXIMIZED_BOTH
+    }
+
+    fun `test a target that is not maximized goes by its own size`() {
+        val target = openAnotherProject("target")
+        val windowManager = fakeWindowManager()
+        val source = fakeFrame(Frame.MAXIMIZED_BOTH, Rectangle(1920, 0, 2560, 1440))
+        val destination = fakeFrame(Frame.NORMAL, Rectangle(0, 0, 800, 600))
+        `when`(windowManager.getFrame(project)).thenReturn(source)
+        `when`(windowManager.getFrame(target)).thenReturn(destination)
+        service.projectOpened(target)
+        dispatchEvents()
+        `when`(destination.size).thenReturn(Dimension(1000, 700))
+
+        service.switchTo(project, target)
+
+        verify(destination).bounds = Rectangle(2700, 370, 1000, 700)
     }
 
     fun `test switching without the current frame leaves the target where it is`() {

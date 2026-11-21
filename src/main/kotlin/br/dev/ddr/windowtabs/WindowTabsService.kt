@@ -12,7 +12,10 @@ import com.intellij.openapi.util.SystemInfo
 import com.intellij.openapi.wm.WindowManager
 import com.intellij.openapi.wm.impl.welcomeScreen.WelcomeFrame
 import com.intellij.util.concurrency.AppExecutorUtil
+import java.awt.Container
+import java.awt.Dimension
 import java.awt.Frame
+import java.awt.Point
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import javax.swing.JFrame
@@ -22,6 +25,7 @@ public class WindowTabsService {
     /** The service outlives each test while the settings do not, so tests load the order again. */
     internal var order: TabOrder = savedOrder()
     private val reopening = ReopeningProjects()
+    private val normalSizes = NormalSizes()
 
     /**
      * Runs [Runnable] once the IDE has gone quiet; tests swap it out to end the reopen on demand.
@@ -35,6 +39,9 @@ public class WindowTabsService {
 
     /** Whether the current OS counts as macOS for the strip; tests flip it to cover both sides. */
     internal var isMac: Boolean = SystemInfo.isMac
+
+    /** Where the mouse is over a container or its children; tests swap it out, as their events move no real mouse. */
+    internal var mouseOver: (Container) -> Point? = { container: Container -> mouseOverShowing(container) }
 
     /** Raises a project's window; tests swap it out because the real one needs real frames. */
     internal var focusWindow: (Project) -> Unit = { project: Project -> ProjectUtil.focusProjectWindow(project, true) }
@@ -95,13 +102,17 @@ public class WindowTabsService {
     }
 
     /**
-     * A project window is up: refresh the strips and wait for the next one before calling the reopen over.
+     * A project window is up: refresh the strips, its badge included, and wait for the next one before calling the
+     * reopen over.
      * Startup activities of several projects run on background threads at once, so the timer is handled on the EDT.
      */
     public fun projectOpened(project: Project) {
         ApplicationManager.getApplication().invokeLater(
             {
-                reopening.opened(WindowTab.Open(project).key)
+                val key: String = WindowTab.Open(project).key
+                ProjectBadge.forget(key)
+                WindowManager.getInstance().getFrame(project)?.let { frame: JFrame -> normalSizes.track(frame) }
+                reopening.opened(key)
                 notifyChanged()
                 pendingReopenEnd?.cancel(false)
                 pendingReopenEnd = scheduleReopenEnd(Runnable { reopenFinished() })
@@ -139,7 +150,10 @@ public class WindowTabsService {
         focusWindow(target)
     }
 
-    /** A target already maximized where it belongs stays put: new bounds would overwrite its restore size. */
+    /**
+     * A target already maximized where it belongs stays put: new bounds would overwrite its restore size. One moving
+     * monitors keeps the size it last had unmaximized, as its own size by then is the maximized one.
+     */
     private fun placeOver(
         current: Project,
         target: Project,
@@ -158,8 +172,10 @@ public class WindowTabsService {
             return
         }
 
+        val restoreSize: Dimension? = normalSizes.of(destination).takeIf { _: Dimension? -> maximized(destination) }
+        val targetSize: Dimension = restoreSize ?: destination.size
         destination.extendedState = Frame.NORMAL
-        val placement: FramePlacement = FramePlacement.matching(source.extendedState, source.bounds, destination.size)
+        val placement: FramePlacement = FramePlacement.matching(source.extendedState, source.bounds, targetSize)
         destination.bounds = placement.bounds
         destination.extendedState = placement.extendedState
     }
@@ -181,6 +197,17 @@ public class WindowTabsService {
         private const val REOPEN_QUIET_SECONDS: Long = 30L
 
         public fun getInstance(): WindowTabsService = service()
+
+        /** Null off the container, and for one not on screen, which has no mouse to ask about. */
+        private fun maximized(frame: Frame): Boolean = frame.extendedState and Frame.MAXIMIZED_BOTH != 0
+
+        internal fun mouseOverShowing(container: Container): Point? {
+            if (!container.isShowing) {
+                return null
+            }
+
+            return container.getMousePosition(true)
+        }
 
         internal fun savedOrder(): TabOrder =
             TabOrder(WindowTabsSettings.getInstance().state.tabOrder) { keys: List<String> ->
