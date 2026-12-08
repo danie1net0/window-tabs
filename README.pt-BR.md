@@ -23,7 +23,8 @@ projeto abre numa janela própria, e trocar de projeto vira caça no Alt+Tab. O 
 de cada janela de IDE JetBrains (2024.3 ou mais novo, Android Studio incluído), uma aba por projeto aberto.
 
 - **Clique numa aba**: a janela daquele projeto assume o tamanho e a posição da atual (ou fica maximizada, se a atual
-  estiver) e vem para a frente.
+  estiver) e vem para a frente. Onde o próprio desktop decide a posição das janelas, como no COSMIC, ela assume só o
+  tamanho, e a janela que você deixou é minimizada, para ficar uma janela de projeto por vez na tela.
 - **Clique do meio ou `×`** (aparece no hover): fecha o projeto.
 - **`+`** à direita: abre outro projeto.
 - **Arraste uma aba** para mudar a ordem; a ordem continua depois de reiniciar.
@@ -53,6 +54,9 @@ Baixe `window-tabs-<versão>.zip` dos artifacts do último
 - No Wayland, o GNOME pode recusar trazer a janela para a frente e mostrar só o aviso "PhpStorm is ready". Se
   acontecer, rode o IDE em X11: **Help → Edit Custom VM Options** → `-Dawt.toolkit.name=XToolkit`.
 - Deixe as janelas maximizadas: a troca fica instantânea e sem salto de posição.
+- O COSMIC e outros desktops Wayland decidem onde cada janela fica, então ali o plugin não consegue alinhar as janelas.
+  Na primeira troca em que uma janela vai parar em outro lugar, as trocas seguintes passam a minimizar a janela deixada
+  para trás. Uma janela maximizada, ou empilhada com a de destino (as pilhas de janelas do COSMIC), continua aberta.
 - O Alt+Tab do GNOME continua listando uma janela por projeto. O Super+` (*Switch windows of an application*) também
   alterna entre elas.
 
