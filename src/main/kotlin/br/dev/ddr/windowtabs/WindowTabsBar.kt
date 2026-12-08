@@ -11,7 +11,6 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.ui.AnimatedIcon
 import com.intellij.ui.ColorUtil
-import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
@@ -60,7 +59,7 @@ public class WindowTabsBar(
 
     init {
         isOpaque = true
-        border = JBUI.Borders.customLineBottom(EDGE)
+        border = JBUI.Borders.emptyBottom(1)
         tabs.laidOut = { refreshHover() }
 
         add(scrollPane(), BorderLayout.CENTER)
@@ -98,11 +97,13 @@ public class WindowTabsBar(
 
     override fun getBackground(): Color = recessedBackground()
 
-    /** The line under the toolbar; the selected tab paints over it to merge with the toolbar. */
+    /** The line under the toolbar and under the strip; the selected tab paints over the top one. */
     override fun paintComponent(graphics: Graphics) {
         super.paintComponent(graphics)
 
         paintTopEdge(graphics)
+        graphics.color = edge()
+        graphics.fillRect(0, height - insets.bottom, width, insets.bottom)
     }
 
     private fun scrollPane(): JScrollPane {
@@ -181,7 +182,7 @@ public class WindowTabsBar(
     }
 
     private fun newProjectButton(): JBLabel {
-        val button = JBLabel(AllIcons.General.Add)
+        val button = JBLabel(StripColors.icon(AllIcons.General.Add, selectedBackground()))
         button.border = JBUI.Borders.empty(0, PLUS_PADDING)
         button.toolTipText = "Open project"
         button.cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
@@ -209,7 +210,7 @@ public class WindowTabsBar(
         private val target: Project = tab.project
         private var hovered = false
         private var grabX: Int? = null
-        private val closeButton = JBLabel(AllIcons.Actions.Close)
+        private val closeButton = JBLabel(toolbarIcon(AllIcons.Actions.Close))
         private val balance: Component = Box.createRigidArea(closeButton.preferredSize)
 
         init {
@@ -220,10 +221,10 @@ public class WindowTabsBar(
             val title = JBLabel(target.name, projectIcon(), SwingConstants.CENTER)
             title.font = JBUI.Fonts.label().asPlain()
             title.iconTextGap = JBUI.scale(ICON_GAP)
-            title.foreground = UIUtil.getContextHelpForeground()
+            title.foreground = titleColor(UIUtil.getContextHelpForeground(), true)
 
             if (selected) {
-                title.foreground = UIUtil.getLabelForeground()
+                title.foreground = titleColor(UIUtil.getLabelForeground(), false)
             }
 
             add(title, BorderLayout.CENTER)
@@ -235,11 +236,11 @@ public class WindowTabsBar(
             closeButton.addMouseListener(
                 object : MouseAdapter() {
                     override fun mouseEntered(event: MouseEvent) {
-                        closeButton.icon = AllIcons.Actions.CloseHovered
+                        closeButton.icon = toolbarIcon(AllIcons.Actions.CloseHovered)
                     }
 
                     override fun mouseExited(event: MouseEvent) {
-                        closeButton.icon = AllIcons.Actions.Close
+                        closeButton.icon = toolbarIcon(AllIcons.Actions.Close)
                         refreshHover(event)
                     }
                 },
@@ -418,7 +419,7 @@ public class WindowTabsBar(
 
             val title = JBLabel(tab.name, SwingConstants.CENTER)
             title.font = JBUI.Fonts.label().asPlain()
-            title.foreground = UIUtil.getLabelDisabledForeground()
+            title.foreground = titleColor(UIUtil.getLabelDisabledForeground(), true)
 
             val spinner = JBLabel(AnimatedIcon.Default.INSTANCE)
             add(title, BorderLayout.CENTER)
@@ -461,19 +462,30 @@ public class WindowTabsBar(
         private const val SHADOW_HEIGHT: Int = 4
         private const val HOVER_MIX: Double = 0.5
 
-        /** Shades the toolbar colour for the tabs behind the selected one, like macOS window tabs. */
-        private val RECESS_SHADE: JBColor =
-            JBColor(Color(0, 0, 0, LIGHT_RECESS_ALPHA), Color(0, 0, 0, DARK_RECESS_ALPHA))
-
-        /** Darkens whatever is under it, so the lines show on the toolbar colour and on the recessed tabs alike. */
-        private val EDGE: JBColor = JBColor(Color(0, 0, 0, LIGHT_EDGE_ALPHA), Color(0, 0, 0, DARK_EDGE_ALPHA))
-
-        private val SHADOW: JBColor = JBColor(Color(0, 0, 0, LIGHT_SHADOW_ALPHA), Color(0, 0, 0, DARK_SHADOW_ALPHA))
-
         /** The selected tab merges with the toolbar above it. */
         private fun selectedBackground(): Color = JBUI.CurrentTheme.CustomFrameDecorations.mainToolbarBackground(true)
 
-        private fun recessedBackground(): Color = ColorUtil.alphaBlending(RECESS_SHADE, selectedBackground())
+        /** Shades the toolbar colour for the tabs behind the selected one, like macOS window tabs. */
+        private fun recessShade(): Color = toolbarShade(LIGHT_RECESS_ALPHA, DARK_RECESS_ALPHA)
+
+        /** Darkens whatever is under it, so the lines show on the toolbar colour and on the recessed tabs alike. */
+        private fun edge(): Color = toolbarShade(LIGHT_EDGE_ALPHA, DARK_EDGE_ALPHA)
+
+        private fun shadow(): Color = toolbarShade(LIGHT_SHADOW_ALPHA, DARK_SHADOW_ALPHA)
+
+        private fun toolbarShade(
+            lightAlpha: Int,
+            darkAlpha: Int,
+        ): Color = StripColors.shade(selectedBackground(), lightAlpha, darkAlpha)
+
+        private fun titleColor(
+            themed: Color,
+            dim: Boolean,
+        ): Color = StripColors.title(themed, selectedBackground(), dim)
+
+        private fun toolbarIcon(icon: Icon): Icon = StripColors.icon(icon, selectedBackground())
+
+        private fun recessedBackground(): Color = ColorUtil.alphaBlending(recessShade(), selectedBackground())
 
         private fun unselectedBackground(hovered: Boolean): Color {
             if (hovered) {
@@ -487,16 +499,17 @@ public class WindowTabsBar(
         private fun JPanel.paintTopEdge(graphics: Graphics) {
             val shadowHeight: Int = JBUI.scale(SHADOW_HEIGHT)
             val graphics2D: Graphics2D = graphics.create() as Graphics2D
-            val fadedShadow: Color = ColorUtil.withAlpha(SHADOW, 0.0)
-            graphics2D.paint = GradientPaint(0f, 1f, SHADOW, 0f, (1 + shadowHeight).toFloat(), fadedShadow)
+            val shadow: Color = shadow()
+            val fadedShadow: Color = ColorUtil.withAlpha(shadow, 0.0)
+            graphics2D.paint = GradientPaint(0f, 1f, shadow, 0f, (1 + shadowHeight).toFloat(), fadedShadow)
             graphics2D.fillRect(0, 1, width, shadowHeight)
-            graphics2D.color = EDGE
+            graphics2D.color = edge()
             graphics2D.fillRect(0, 0, width, 1)
             graphics2D.dispose()
         }
 
         private fun JPanel.paintSeparator(graphics: Graphics) {
-            graphics.color = EDGE
+            graphics.color = edge()
             graphics.fillRect(width - 1, 0, 1, height)
         }
     }

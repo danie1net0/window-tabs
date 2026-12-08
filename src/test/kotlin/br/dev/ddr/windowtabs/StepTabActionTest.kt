@@ -32,6 +32,7 @@ class StepTabActionTest : WindowTabsTestCase() {
         action(StepTabAction.NEXT_ID).actionPerformed(event(action(StepTabAction.NEXT_ID)))
         action(StepTabAction.PREVIOUS_ID).actionPerformed(event(action(StepTabAction.PREVIOUS_ID)))
 
+        dispatchEvents()
         assertEquals(listOf(second, third), focused)
     }
 
@@ -41,6 +42,7 @@ class StepTabActionTest : WindowTabsTestCase() {
 
         action(StepTabAction.NEXT_ID).actionPerformed(event(action(StepTabAction.NEXT_ID), withProject = false))
 
+        dispatchEvents()
         assertEmpty(focused)
     }
 

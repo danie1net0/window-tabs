@@ -11,6 +11,7 @@ class TabNavigatorTest : WindowTabsTestCase() {
         TabNavigator.selectTab(project, 7)
         TabNavigator.selectTab(project, 1)
 
+        dispatchEvents()
         assertEquals(listOf(second), focused)
     }
 
@@ -19,6 +20,7 @@ class TabNavigatorTest : WindowTabsTestCase() {
 
         TabNavigator.stepTab(project, 1)
 
+        dispatchEvents()
         assertEmpty(focused)
     }
 
@@ -29,6 +31,7 @@ class TabNavigatorTest : WindowTabsTestCase() {
         TabNavigator.stepTab(project, -1)
         TabNavigator.stepTab(second, 1)
 
+        dispatchEvents()
         assertEquals(listOf(second, project), focused)
     }
 }

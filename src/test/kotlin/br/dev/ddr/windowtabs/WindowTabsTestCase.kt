@@ -25,6 +25,9 @@ abstract class WindowTabsTestCase : HeavyPlatformTestCase() {
     /** Projects whose window the code under test asked to raise, once [fakeWindowManager] is in place. */
     protected val focused = mutableListOf<Project>()
 
+    /** Checks of where a moved frame landed, held back until a test runs them, once [fakeWindowManager] is in place. */
+    protected val placementChecks = mutableListOf<Runnable>()
+
     /** The service and the settings outlive each test, so nothing a test left behind may leak into the next one. */
     override fun setUp() {
         super.setUp()
@@ -32,6 +35,7 @@ abstract class WindowTabsTestCase : HeavyPlatformTestCase() {
         WindowTabsService.getInstance().expectReopening(emptyList())
         WindowTabsService.getInstance().order = WindowTabsService.savedOrder()
         WindowTabsService.getInstance().isMac = false
+        WindowTabsService.getInstance().arranger.placesFrames = true
     }
 
     protected fun openProjects(current: Project = project): List<Project> =
@@ -94,6 +98,9 @@ abstract class WindowTabsTestCase : HeavyPlatformTestCase() {
         val realFocus = service.focusWindow
         service.focusWindow = { project: Project -> focused.add(project) }
         Disposer.register(disposable) { service.focusWindow = realFocus }
+        val realAfterPlacement = service.arranger.afterPlacement
+        service.arranger.afterPlacement = { check: Runnable -> placementChecks.add(check) }
+        Disposer.register(disposable) { service.arranger.afterPlacement = realAfterPlacement }
 
         return windowManager
     }

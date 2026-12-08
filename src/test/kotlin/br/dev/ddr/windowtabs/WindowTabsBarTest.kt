@@ -140,6 +140,7 @@ class WindowTabsBarTest : WindowTabsTestCase() {
         release(bar.tabs()[1], MouseEvent.BUTTON1)
 
         verify(destination, times(2)).extendedState = Frame.NORMAL
+        dispatchEvents()
         assertEquals(listOf(other), focused)
     }
 

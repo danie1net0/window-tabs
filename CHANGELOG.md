@@ -33,6 +33,11 @@ and versions follow [Semantic Versioning](https://semver.org).
 - Projects of the last session whose folder is gone no longer show a dimmed tab while the IDE reopens.
 - The tab under a still mouse shows its hover and close button after the strip refreshes, scrolls or a tab closes.
 - Trackpad scrolling moves the strip smoothly instead of in whole steps.
+- Tab titles, icons and shading follow the toolbar's colour, so they stay readable under the light theme's dark
+  toolbar.
+- Clicking a tab brings that project's window to the front on COSMIC, where it used to stay under the current one.
+- Where the desktop ignores where the plugin puts a window, as on COSMIC, switching minimizes the window left behind
+  instead of leaving the windows scattered. Maximized and stacked windows are left as they are.
 
 ### Changed
 

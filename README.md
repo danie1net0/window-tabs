@@ -23,7 +23,8 @@ project opens in its own window and switching means hunting through Alt+Tab. Win
 of every JetBrains IDE window (2024.3 or newer, Android Studio included) with one tab per open project.
 
 - **Click a tab**: that project's window takes the current window's size and position (or stays maximized when the
-  current one is) and comes to the front.
+  current one is) and comes to the front. Where the desktop places windows itself, as COSMIC does, it takes the size
+  only and the window you left is minimized, so one project window shows at a time.
 - **Middle-click or `×`** (shown on hover): closes the project.
 - **`+`** on the right: opens another project.
 - **Drag a tab** to reorder the strip; the order survives a restart.
@@ -53,6 +54,9 @@ Download `window-tabs-<version>.zip` from the artifacts of the latest
 - On Wayland, GNOME may refuse to raise the window and show a "PhpStorm is ready" notice instead. If that happens, run
   the IDE on X11: **Help → Edit Custom VM Options** → `-Dawt.toolkit.name=XToolkit`.
 - Keep the windows maximized: switching is instant and windows do not jump around.
+- COSMIC and other Wayland desktops decide where every window goes, so the plugin cannot line windows up there. The
+  first switch that sees a window land elsewhere makes later switches minimize the window left behind instead.
+  A maximized window, or one stacked with the target (COSMIC's window stacks), stays up.
 - GNOME's Alt+Tab still lists one window per project. Super+` (*Switch windows of an application*) cycles through
   them too.
 

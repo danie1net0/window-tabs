@@ -13,8 +13,6 @@ import com.intellij.openapi.wm.WindowManager
 import com.intellij.openapi.wm.impl.welcomeScreen.WelcomeFrame
 import com.intellij.util.concurrency.AppExecutorUtil
 import java.awt.Container
-import java.awt.Dimension
-import java.awt.Frame
 import java.awt.Point
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
@@ -26,6 +24,7 @@ public class WindowTabsService {
     internal var order: TabOrder = savedOrder()
     private val reopening = ReopeningProjects()
     private val normalSizes = NormalSizes()
+    internal val arranger = FrameArranger(normalSizes)
 
     /**
      * Runs [Runnable] once the IDE has gone quiet; tests swap it out to end the reopen on demand.
@@ -44,7 +43,7 @@ public class WindowTabsService {
     internal var mouseOver: (Container) -> Point? = { container: Container -> mouseOverShowing(container) }
 
     /** Raises a project's window; tests swap it out because the real one needs real frames. */
-    internal var focusWindow: (Project) -> Unit = { project: Project -> ProjectUtil.focusProjectWindow(project, true) }
+    internal var focusWindow: (Project) -> Unit = { project: Project -> raise(project) }
 
     init {
         reopening.expect(ReopeningProjects.fromLastSession())
@@ -141,43 +140,20 @@ public class WindowTabsService {
         )
     }
 
-    /** Puts the target frame where the current one is and brings it to the front, so switching feels like a tab. */
+    /**
+     * Lines the target window up with the current one and brings it to the front, so switching feels like a tab.
+     * The raise waits for the click that asked for it to be fully handled: anything the click still does in the
+     * current window would hand the focus back to it, leaving the target under it.
+     */
     public fun switchTo(
         current: Project,
         target: Project,
     ) {
-        placeOver(current, target)
-        focusWindow(target)
-    }
-
-    /**
-     * A target already maximized where it belongs stays put: new bounds would overwrite its restore size. One moving
-     * monitors keeps the size it last had unmaximized, as its own size by then is the maximized one.
-     */
-    private fun placeOver(
-        current: Project,
-        target: Project,
-    ) {
-        val windowManager: WindowManager = WindowManager.getInstance()
-        val source: JFrame? = windowManager.getFrame(current)
-        val destination: JFrame? = windowManager.getFrame(target)
-
-        if (source == null || destination == null) {
-            return
+        arranger.arrange(current, target)
+        ApplicationManager.getApplication().invokeLater {
+            focusWindow(target)
+            arranger.hideLeftBehind(current, target)
         }
-
-        val sameScreen: Boolean = source.graphicsConfiguration.device == destination.graphicsConfiguration.device
-
-        if (FramePlacement.alreadyInPlace(source.extendedState, destination.extendedState, sameScreen)) {
-            return
-        }
-
-        val restoreSize: Dimension? = normalSizes.of(destination).takeIf { _: Dimension? -> maximized(destination) }
-        val targetSize: Dimension = restoreSize ?: destination.size
-        destination.extendedState = Frame.NORMAL
-        val placement: FramePlacement = FramePlacement.matching(source.extendedState, source.bounds, targetSize)
-        destination.bounds = placement.bounds
-        destination.extendedState = placement.extendedState
     }
 
     /** Brings the Welcome screen back once no project is left, as the platform's own close actions do. */
@@ -198,9 +174,16 @@ public class WindowTabsService {
 
         public fun getInstance(): WindowTabsService = service()
 
-        /** Null off the container, and for one not on screen, which has no mouse to ask about. */
-        private fun maximized(frame: Frame): Boolean = frame.extendedState and Frame.MAXIMIZED_BOTH != 0
+        /**
+         * Under X11 the platform's raise only asks the window manager to activate the window, and COSMIC leaves it
+         * under the current one; AWT's own raise brings it up there too.
+         */
+        internal fun raise(project: Project) {
+            ProjectUtil.focusProjectWindow(project, true)
+            WindowManager.getInstance().getFrame(project)?.toFront()
+        }
 
+        /** Null off the container, and for one not on screen, which has no mouse to ask about. */
         internal fun mouseOverShowing(container: Container): Point? {
             if (!container.isShowing) {
                 return null

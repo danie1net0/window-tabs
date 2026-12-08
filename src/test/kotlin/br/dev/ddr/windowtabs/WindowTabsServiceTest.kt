@@ -1,6 +1,7 @@
 package br.dev.ddr.windowtabs
 
 import com.intellij.icons.AllIcons
+import com.intellij.openapi.wm.IdeFrame
 import com.intellij.testFramework.PlatformTestUtil
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyInt
@@ -160,6 +161,9 @@ class WindowTabsServiceTest : WindowTabsTestCase() {
 
         verify(destination).bounds = Rectangle(10, 20, 1000, 700)
         verify(destination, times(2)).extendedState = Frame.NORMAL
+        assertEmpty(focused)
+
+        dispatchEvents()
         assertEquals(listOf(target), focused)
     }
 
@@ -175,6 +179,7 @@ class WindowTabsServiceTest : WindowTabsTestCase() {
 
         verify(destination).bounds = Rectangle(2800, 420, 800, 600)
         verify(destination).extendedState = Frame.MAXIMIZED_BOTH
+        assertEmpty(placementChecks)
     }
 
     fun `test switching leaves a target maximized on the same screen alone`() {
@@ -189,6 +194,7 @@ class WindowTabsServiceTest : WindowTabsTestCase() {
 
         verify(destination, never()).bounds = any()
         verify(destination, never()).extendedState = anyInt()
+        dispatchEvents()
         assertEquals(listOf(target), focused)
     }
 
@@ -249,6 +255,7 @@ class WindowTabsServiceTest : WindowTabsTestCase() {
         service.switchTo(project, target)
 
         verify(destination, never()).extendedState = anyInt()
+        dispatchEvents()
         assertEquals(listOf(target), focused)
     }
 
@@ -267,8 +274,25 @@ class WindowTabsServiceTest : WindowTabsTestCase() {
         val target = openAnotherProject("target")
 
         service.switchTo(project, target)
+        dispatchEvents()
 
         assertFalse(target.isDisposed)
+    }
+
+    fun `test the real focus raises the frame through AWT as well`() {
+        val target = openAnotherProject("target")
+        val windowManager = fakeWindowManager()
+        val frame = fakeFrame()
+        val content: JPanel =
+            object : JPanel() {
+                override fun getParent(): Container = frame
+            }
+        `when`((frame as IdeFrame).component).thenReturn(content)
+        `when`(windowManager.getFrame(target)).thenReturn(frame)
+
+        WindowTabsService.raise(target)
+
+        verify(frame).toFront()
     }
 
     fun `test a drag in a window ProjectManager does not list yet still counts its own tab`() {
