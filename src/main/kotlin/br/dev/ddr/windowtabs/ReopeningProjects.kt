@@ -60,23 +60,21 @@ public class ReopeningProjects {
          * The internal recent-projects state is the only record of the last session; should a future IDE take it away,
          * the strip goes without placeholders rather than failing to start.
          */
-        public fun fromLastSession(): List<WindowTab.Reopening> {
-            if (!GeneralSettings.getInstance().isReopenLastProject) {
-                return emptyList()
-            }
-
-            return try {
-                lastOpenedProjects()
+        public fun fromLastSession(): List<WindowTab.Reopening> =
+            try {
+                lastOpenedProjects(GeneralSettings.getInstance().isReopenLastProject)
             } catch (error: LinkageError) {
                 LOG.warn("The last session's projects could not be read", error)
                 emptyList()
             }
-        }
 
-        private fun lastOpenedProjects(): List<WindowTab.Reopening> {
+        /** Nothing to wait for when the IDE does not reopen the last session's projects ([reopens] off). */
+        private fun lastOpenedProjects(reopens: Boolean): List<WindowTab.Reopening> {
             val recentProjects: RecentProjectsManagerBase = RecentProjectsManagerBase.getInstanceEx()
 
             return recentProjects.state.additionalInfo.entries
+                .takeIf { _: Set<Map.Entry<String, RecentProjectMetaInfo>> -> reopens }
+                .orEmpty()
                 .filter { (path: String, metadata: RecentProjectMetaInfo) ->
                     metadata.opened && !metadata.hidden && mayExist(path)
                 }.sortedBy { (_, metadata: RecentProjectMetaInfo) -> metadata.projectOpenTimestamp }

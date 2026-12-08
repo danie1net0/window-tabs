@@ -4,9 +4,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
 import java.awt.Color
 import java.awt.Component
 import java.awt.Graphics
+import java.awt.Graphics2D
+import java.awt.RenderingHints
+import java.awt.font.FontRenderContext
 import java.awt.image.BufferedImage
 import java.nio.file.Files
 import javax.swing.Icon
@@ -196,6 +202,27 @@ class ProjectBadgeTest {
                 graphics.fillRect(left + 5, top, 5, iconHeight)
             }
         }
+
+    @Test
+    fun `rounds the corners by a fraction of the side, not past a circle`() {
+        val image = painted("")
+
+        assertTrue(Color(image.getRGB(5, 5), true).alpha > 200)
+    }
+
+    @Test
+    fun `smooths the square and the letters`() {
+        val graphics: Graphics = mock(Graphics::class.java)
+        val copy: Graphics2D = mock(Graphics2D::class.java)
+        `when`(graphics.create()).thenReturn(copy)
+        `when`(copy.fontRenderContext).thenReturn(FontRenderContext(null, true, true))
+
+        ProjectBadge("SP", Color.BLUE, SIZE).paintIcon(null, graphics, 0, 0)
+
+        verify(copy).setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+        verify(copy).setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+        verify(copy).setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON)
+    }
 
     private companion object {
         const val SIZE: Int = 32

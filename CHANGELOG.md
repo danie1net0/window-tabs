@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- Right-clicking a tab offers closing the project or the other projects, copying the project's path and opening its
+  folder in the file manager.
+
 ### Fixed
 
 - The saved tab order survives quitting the IDE, which closes its projects one by one.
@@ -37,7 +42,8 @@ and versions follow [Semantic Versioning](https://semver.org).
   toolbar.
 - Clicking a tab brings that project's window to the front on COSMIC, where it used to stay under the current one.
 - Where the desktop ignores where the plugin puts a window, as on COSMIC, switching minimizes the window left behind
-  instead of leaving the windows scattered. Maximized and stacked windows are left as they are.
+  instead of leaving the windows scattered. Maximized and stacked windows are left as they are. Closing the project
+  on screen there brings the window of the tab next to it back up, instead of leaving no project window in sight.
 
 ### Changed
 

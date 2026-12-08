@@ -66,6 +66,21 @@ test:
     reports:
       junit: build/test-results/test/TEST-*.xml
 
+mutation:
+  stage: test
+  variables:
+    # The script compares against the revision the merge request left, which a shallow clone does not have.
+    GIT_DEPTH: 0
+  script:
+    - command -v git || (apt-get update -qq && apt-get install -y -qq git)
+    # No mutant may survive in the classes the merge request changed; a branch pipeline has no base and mutates all.
+    - MUTATION_BASE="${CI_MERGE_REQUEST_DIFF_BASE_SHA:-none}" scripts/check-mutations.sh
+  artifacts:
+    when: always
+    paths:
+      - build/reports/pitest/
+      - mutation-filter/build/reports/pitest/
+
 verify:
   stage: test
   # Six IDE downloads on a cold runner have taken past the default hour.
@@ -86,7 +101,7 @@ verify:
 
 build:
   stage: build
-  needs: [ktlint, detekt, test, verify]
+  needs: [ktlint, detekt, test, mutation, verify]
   script:
     - ./gradlew buildPlugin
   artifacts:
@@ -103,7 +118,7 @@ build:
 sign:
   stage: release
   extends: .version-tag
-  needs: [ktlint, detekt, test, verify]
+  needs: [ktlint, detekt, test, mutation, verify]
   script:
     - VERSION="${CI_COMMIT_TAG#v}"
     # The tag and gradle.properties must name the same version, or the release would ship a mislabeled zip.

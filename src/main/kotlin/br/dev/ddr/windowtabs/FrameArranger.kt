@@ -1,12 +1,15 @@
 package br.dev.ddr.windowtabs
 
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.wm.WindowManager
+import com.intellij.util.concurrency.AppExecutorUtil
 import java.awt.Dimension
 import java.awt.Frame
 import java.awt.Point
+import java.util.concurrent.TimeUnit
 import javax.swing.JFrame
-import javax.swing.Timer
 
 /**
  * Lines the target window up with the current one when switching tabs. Where the window manager decides where every
@@ -21,9 +24,8 @@ public class FrameArranger(
 
     /** Runs [Runnable] on the EDT once the window manager has had time to move a frame; tests run it on demand. */
     internal var afterPlacement: (Runnable) -> Unit = { check: Runnable ->
-        val timer = Timer(PLACEMENT_CHECK_MILLIS) { check.run() }
-        timer.isRepeats = false
-        timer.start()
+        val onEdt = Runnable { ApplicationManager.getApplication().invokeLater(check, ModalityState.any()) }
+        AppExecutorUtil.getAppScheduledExecutorService().schedule(onEdt, PLACEMENT_CHECK_MILLIS, TimeUnit.MILLISECONDS)
     }
 
     /** Runs before the target is raised. */
@@ -56,6 +58,35 @@ public class FrameArranger(
         }
 
         left.extendedState = left.extendedState or Frame.ICONIFIED
+    }
+
+    /**
+     * Runs as [closing] closes. Where windows left behind are minimized and [closing]'s is the one on screen,
+     * [neighbour]'s comes back up, or no project window would be left. Says whether it did, so the caller raises it.
+     */
+    public fun uncover(
+        closing: Project,
+        neighbour: Project,
+    ): Boolean {
+        val shown: JFrame? = frame(closing)?.takeUnless { left: JFrame -> placesFrames || iconified(left) }
+        val hidden: JFrame? = frame(neighbour)
+
+        if (shown == null || hidden == null) {
+            return false
+        }
+
+        restore(hidden)
+
+        return true
+    }
+
+    /** A window already up keeps its state: setting it again replays a maximize. */
+    private fun restore(frame: JFrame) {
+        if (!iconified(frame)) {
+            return
+        }
+
+        frame.extendedState = frame.extendedState and Frame.ICONIFIED.inv()
     }
 
     /**
@@ -158,11 +189,13 @@ public class FrameArranger(
 
     private companion object {
         /** Long enough for the window manager to have moved a frame and told AWT where it ended up. */
-        const val PLACEMENT_CHECK_MILLIS: Int = 1000
+        const val PLACEMENT_CHECK_MILLIS: Long = 1000L
 
         fun frame(project: Project): JFrame? = WindowManager.getInstance().getFrame(project)
 
         fun maximized(frame: Frame): Boolean = frame.extendedState and Frame.MAXIMIZED_BOTH != 0
+
+        fun iconified(frame: Frame): Boolean = frame.extendedState and Frame.ICONIFIED != 0
 
         /**
          * A maximized window fills the spot the target takes, and one stacked with the target, as COSMIC's window

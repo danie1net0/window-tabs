@@ -41,25 +41,25 @@ public class ProjectBadge(
         left: Int,
         top: Int,
     ) {
-        val badge: Graphics2D = graphics.create() as Graphics2D
-        badge.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        badge.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
-        badge.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON)
-        badge.translate(left, top + 2 * drop)
+        Painting.onCopy(graphics) { badge: Graphics2D ->
+            badge.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            badge.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+            badge.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON)
+            badge.translate(left, top + 2 * drop)
 
-        val side: Float = size.toFloat()
-        val arc: Float = side * ARC_RATIO
-        badge.color = color
-        badge.fill(RoundRectangle2D.Float(0f, 0f, side, side, arc, arc))
+            val side: Float = size.toFloat()
+            val arc: Float = side * ARC_RATIO
+            badge.color = color
+            badge.fill(RoundRectangle2D.Float(0f, 0f, side, side, arc, arc))
 
-        val font: Font = JBUI.Fonts.label().deriveFont(Font.BOLD, side * FONT_RATIO)
-        val glyphs: GlyphVector = font.createGlyphVector(badge.fontRenderContext, initials)
-        val outline: Rectangle2D = glyphs.visualBounds
-        val glyphsLeft: Float = (side / 2 - outline.centerX).toFloat()
-        val baseline: Float = (side / 2 - outline.centerY).toFloat()
-        badge.color = Color.WHITE
-        badge.drawGlyphVector(glyphs, glyphsLeft, baseline)
-        badge.dispose()
+            val font: Font = JBUI.Fonts.label().deriveFont(Font.BOLD, side * FONT_RATIO)
+            val glyphs: GlyphVector = font.createGlyphVector(badge.fontRenderContext, initials)
+            val outline: Rectangle2D = glyphs.visualBounds
+            val glyphsLeft: Float = (side / 2 - outline.centerX).toFloat()
+            val baseline: Float = (side / 2 - outline.centerY).toFloat()
+            badge.color = Color.WHITE
+            badge.drawGlyphVector(glyphs, glyphsLeft, baseline)
+        }
     }
 
     public companion object {
@@ -82,7 +82,7 @@ public class ProjectBadge(
         public fun hasIconFile(projectPath: String): Boolean {
             val ideaFolder: Path = ideaFolderOf(Path.of(projectPath))
 
-            return ICON_FILES.any { name: String -> Files.isRegularFile(ideaFolder.resolve(name)) }
+            return ICON_FILES.firstOrNull { name: String -> Files.isRegularFile(ideaFolder.resolve(name)) } != null
         }
 
         /**

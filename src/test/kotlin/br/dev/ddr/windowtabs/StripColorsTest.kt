@@ -3,6 +3,8 @@ package br.dev.ddr.windowtabs
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.util.IconLoader
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.awt.Color
 import javax.swing.Icon
@@ -59,5 +61,17 @@ class StripColorsTest {
 
         assertEquals(IconLoader.getDarkIcon(icon, true), StripColors.icon(icon, darkToolbar))
         assertEquals(IconLoader.getDarkIcon(icon, false), StripColors.icon(icon, lightToolbar))
+    }
+
+    @Test
+    fun `text reads from a contrast of 2 up`() {
+        assertTrue(StripColors.readable(2.0))
+        assertFalse(StripColors.readable(1.999))
+    }
+
+    @Test
+    fun `channels up to 10 count as linear and brighter ones as gamma`() {
+        assertEquals(1.0607054, StripColors.contrast(Color(10, 10, 10), Color.BLACK), 0.000001)
+        assertEquals(1.0669307, StripColors.contrast(Color(11, 11, 11), Color.BLACK), 0.000001)
     }
 }

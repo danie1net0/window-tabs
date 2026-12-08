@@ -5,6 +5,7 @@ import com.intellij.ide.RecentProjectMetaInfo
 import com.intellij.ide.RecentProjectsManager
 import com.intellij.ide.RecentProjectsManagerBase
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.testFramework.LoggedErrorProcessor
 import com.intellij.testFramework.replaceService
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
@@ -110,9 +111,27 @@ class ReopeningProjectsTest : WindowTabsTestCase() {
             .getApplication()
             .replaceService(RecentProjectsManager::class.java, recentProjects, testRootDisposable)
 
-        withReopenSetting(true) {
-            assertEmpty(ReopeningProjects.fromLastSession())
+        val warnings = mutableListOf<String>()
+        val recorder =
+            object : LoggedErrorProcessor() {
+                override fun processWarn(
+                    category: String,
+                    message: String,
+                    throwable: Throwable?,
+                ): Boolean {
+                    warnings.add(message)
+
+                    return false
+                }
+            }
+
+        LoggedErrorProcessor.executeWith<RuntimeException>(recorder) {
+            withReopenSetting(true) {
+                assertEmpty(ReopeningProjects.fromLastSession())
+            }
         }
+
+        assertEquals(listOf("The last session's projects could not be read"), warnings)
     }
 
     fun `test network, WSL and unparsable paths count as present`() {

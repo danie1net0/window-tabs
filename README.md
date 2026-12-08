@@ -26,6 +26,8 @@ of every JetBrains IDE window (2024.3 or newer, Android Studio included) with on
   current one is) and comes to the front. Where the desktop places windows itself, as COSMIC does, it takes the size
   only and the window you left is minimized, so one project window shows at a time.
 - **Middle-click or `×`** (shown on hover): closes the project.
+- **Right-click a tab**: close the project, close the other projects, copy the project's path, or open its folder in
+  the file manager.
 - **`+`** on the right: opens another project.
 - **Drag a tab** to reorder the strip; the order survives a restart.
 - **Alt+Shift+1…9**: jumps to that tab. **Window | Project Tabs** also has Next and Previous Project Tab, with no
@@ -56,7 +58,8 @@ Download `window-tabs-<version>.zip` from the artifacts of the latest
 - Keep the windows maximized: switching is instant and windows do not jump around.
 - COSMIC and other Wayland desktops decide where every window goes, so the plugin cannot line windows up there. The
   first switch that sees a window land elsewhere makes later switches minimize the window left behind instead.
-  A maximized window, or one stacked with the target (COSMIC's window stacks), stays up.
+  A maximized window, or one stacked with the target (COSMIC's window stacks), stays up. Closing the project on
+  screen brings the window of the tab next to it back up.
 - GNOME's Alt+Tab still lists one window per project. Super+` (*Switch windows of an application*) cycles through
   them too.
 
@@ -91,6 +94,13 @@ Runs everything the CI requires:
 - **Compiler**: every warning is an error.
 - **Tests**: unit tests and platform tests (a headless IDE opening and closing real projects).
 - **Kover**: 100% of the plugin's lines and branches must be covered, or the build fails.
+
+Mutation testing (PIT), on the classes changed since `origin/master`; no mutant may survive (the report lands in
+`build/reports/pitest/`):
+
+```bash
+scripts/check-mutations.sh
+```
 
 Compatibility with the oldest platform and the newest IDE of each family (`verifyIdes` in `gradle.properties`;
 downloads several GB the first time):

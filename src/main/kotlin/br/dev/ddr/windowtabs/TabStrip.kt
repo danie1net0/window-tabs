@@ -83,7 +83,7 @@ public class TabStrip :
         val index: Int = stripLayout.dropIndex(this, current)
         drag = null
 
-        remove(current.tab)
+        // Adding a child the strip already holds takes it out of its old slot first.
         add(current.tab, index)
         revalidate()
         repaint()
@@ -102,9 +102,7 @@ public class TabStrip :
         super.paintChildren(graphics)
 
         val tab: Component = draggedTab ?: return
-        val tabGraphics: Graphics = graphics.create(tab.x, tab.y, tab.width, tab.height)
-        tab.paint(tabGraphics)
-        tabGraphics.dispose()
+        Painting.inBounds(graphics, tab.bounds) { tabGraphics: Graphics -> tab.paint(tabGraphics) }
     }
 
     override fun getPreferredScrollableViewportSize(): Dimension = preferredSize

@@ -20,7 +20,8 @@ public class TabOrder(
 
         val open: Set<String> = openKeys.toSet()
         closedLately.removeAll(open)
-        closedLately.addAll(visible.filterNot { key: String -> key in open || key in closedLately })
+        // The tabs shown last time were open then, so none of them is in closedLately yet.
+        closedLately.addAll(visible.filterNot { key: String -> key in open })
         forgetSurplus(open)
         visible = keys.filter { key: String -> key in open }
 

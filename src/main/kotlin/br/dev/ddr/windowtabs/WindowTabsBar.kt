@@ -11,6 +11,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.ui.AnimatedIcon
 import com.intellij.ui.ColorUtil
+import com.intellij.ui.PopupHandler
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
@@ -101,9 +102,9 @@ public class WindowTabsBar(
     override fun paintComponent(graphics: Graphics) {
         super.paintComponent(graphics)
 
-        paintTopEdge(graphics)
         graphics.color = edge()
         graphics.fillRect(0, height - insets.bottom, width, insets.bottom)
+        paintTopEdge(graphics)
     }
 
     private fun scrollPane(): JScrollPane {
@@ -265,6 +266,7 @@ public class WindowTabsBar(
                 }
             addMouseListener(mouseHandler)
             addMouseMotionListener(mouseHandler)
+            PopupHandler.installPopupMenu(this, TabMenu(project, target).group(), ActionPlaces.POPUP)
         }
 
         private fun projectIcon(): Icon? {
@@ -387,9 +389,8 @@ public class WindowTabsBar(
             repaint()
         }
 
+        /** The tab is not opaque, so Swing would paint nothing of its own under this. */
         override fun paintComponent(graphics: Graphics) {
-            super.paintComponent(graphics)
-
             graphics.color = background
             graphics.fillRect(0, 0, width, height)
 
@@ -427,9 +428,8 @@ public class WindowTabsBar(
             add(Box.createRigidArea(spinner.preferredSize), BorderLayout.EAST)
         }
 
+        /** The placeholder is not opaque, so Swing would paint nothing of its own under this. */
         override fun paintComponent(graphics: Graphics) {
-            super.paintComponent(graphics)
-
             graphics.color = recessedBackground()
             graphics.fillRect(0, 0, width, height)
             paintTopEdge(graphics)
@@ -495,17 +495,19 @@ public class WindowTabsBar(
             return recessedBackground()
         }
 
-        /** The tabs behind the selected one sit under a line and a soft shadow cast by the toolbar. */
+        /**
+         * The tabs behind the selected one sit under a line and a soft shadow cast by the toolbar. The edge colour
+         * stays set afterwards: every caller sets its own colour before painting on.
+         */
         private fun JPanel.paintTopEdge(graphics: Graphics) {
             val shadowHeight: Int = JBUI.scale(SHADOW_HEIGHT)
-            val graphics2D: Graphics2D = graphics.create() as Graphics2D
+            val graphics2D: Graphics2D = graphics as Graphics2D
             val shadow: Color = shadow()
             val fadedShadow: Color = ColorUtil.withAlpha(shadow, 0.0)
             graphics2D.paint = GradientPaint(0f, 1f, shadow, 0f, (1 + shadowHeight).toFloat(), fadedShadow)
             graphics2D.fillRect(0, 1, width, shadowHeight)
             graphics2D.color = edge()
             graphics2D.fillRect(0, 0, width, 1)
-            graphics2D.dispose()
         }
 
         private fun JPanel.paintSeparator(graphics: Graphics) {

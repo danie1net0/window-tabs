@@ -39,8 +39,10 @@ public class TabStripLayout(
         }
 
         val tabWidth: Int = tabWidth(parent)
-        slots(parent).forEachIndexed { index: Int, component: Component ->
-            component.setBounds(index * tabWidth, 0, tabWidth, parent.height)
+        val slots: List<Component> = slots(parent)
+
+        for (index: Int in slots.indices) {
+            slots[index].setBounds(index * tabWidth, 0, tabWidth, parent.height)
         }
 
         val current: TabDrag = drag() ?: return

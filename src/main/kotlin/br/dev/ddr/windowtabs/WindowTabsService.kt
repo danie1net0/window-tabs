@@ -10,7 +10,6 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.util.SystemInfo
 import com.intellij.openapi.wm.WindowManager
-import com.intellij.openapi.wm.impl.welcomeScreen.WelcomeFrame
 import com.intellij.util.concurrency.AppExecutorUtil
 import java.awt.Container
 import java.awt.Point
@@ -44,6 +43,9 @@ public class WindowTabsService {
 
     /** Raises a project's window; tests swap it out because the real one needs real frames. */
     internal var focusWindow: (Project) -> Unit = { project: Project -> raise(project) }
+
+    /** Whether the IDE is shutting down; tests flip it, as the test application never exits. */
+    internal var exiting: () -> Boolean = { ApplicationManager.getApplication().isExitInProgress }
 
     init {
         reopening.expect(ReopeningProjects.fromLastSession())
@@ -156,6 +158,20 @@ public class WindowTabsService {
         }
     }
 
+    /**
+     * Where switching minimizes the window left behind, closing the window on screen would leave no project window
+     * up, so the neighbour tab's window comes back. Not while the IDE exits: every window is about to go.
+     */
+    public fun projectClosing(project: Project) {
+        val neighbour: Project? = TabNavigator.neighbourOf(project)
+
+        if (neighbour == null || exiting() || !arranger.uncover(project, neighbour)) {
+            return
+        }
+
+        ApplicationManager.getApplication().invokeLater { focusWindow(neighbour) }
+    }
+
     /** Brings the Welcome screen back once no project is left, as the platform's own close actions do. */
     public fun close(project: Project) {
         ApplicationManager.getApplication().invokeLater {
@@ -164,7 +180,7 @@ public class WindowTabsService {
             }
 
             ProjectManager.getInstance().closeAndDispose(project)
-            WelcomeFrame.showIfNoProjectOpened()
+            WelcomeScreen.showIfNoProjectOpened()
         }
     }
 

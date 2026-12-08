@@ -1,6 +1,7 @@
 package br.dev.ddr.windowtabs
 
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.project.Project
 import com.intellij.testFramework.PlatformTestUtil
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyInt
@@ -13,6 +14,7 @@ import java.awt.Dimension
 import java.awt.Frame
 import java.awt.Point
 import java.awt.Rectangle
+import javax.swing.JFrame
 
 /** Goes through [WindowTabsService.switchTo], which arranges the frames before and after raising the target. */
 class FrameArrangerTest : WindowTabsTestCase() {
@@ -229,5 +231,106 @@ class FrameArrangerTest : WindowTabsTestCase() {
 
         assertFalse(ran)
         PlatformTestUtil.waitWithEventsDispatching("the placement check never ran", { ran }, 5)
+    }
+
+    fun `test without placement closing the window on screen brings the neighbour back up`() {
+        val neighbour = closeBeside(Frame.NORMAL, Frame.ICONIFIED)
+
+        verify(neighbour).extendedState = Frame.NORMAL
+        assertEquals(1, focused.size)
+    }
+
+    fun `test a neighbour minimized while maximized comes back maximized`() {
+        val neighbour = closeBeside(Frame.MAXIMIZED_BOTH, Frame.ICONIFIED or Frame.MAXIMIZED_BOTH)
+
+        verify(neighbour).extendedState = Frame.MAXIMIZED_BOTH
+        assertEquals(1, focused.size)
+    }
+
+    fun `test a neighbour already up is only raised`() {
+        val neighbour = closeBeside(Frame.NORMAL, Frame.MAXIMIZED_BOTH)
+
+        verify(neighbour, never()).extendedState = anyInt()
+        assertEquals(1, focused.size)
+    }
+
+    fun `test closing a minimized window leaves the neighbour alone`() {
+        val neighbour = closeBeside(Frame.ICONIFIED, Frame.ICONIFIED)
+
+        verify(neighbour, never()).extendedState = anyInt()
+        assertEmpty(focused)
+    }
+
+    fun `test with placement closing a window leaves the neighbour alone`() {
+        val neighbour = closeBeside(Frame.NORMAL, Frame.ICONIFIED, placesFrames = true)
+
+        verify(neighbour, never()).extendedState = anyInt()
+        assertEmpty(focused)
+    }
+
+    fun `test nothing comes back while the IDE exits`() {
+        val realExiting = service.exiting
+        service.exiting = { true }
+
+        try {
+            val neighbour = closeBeside(Frame.NORMAL, Frame.ICONIFIED)
+
+            verify(neighbour, never()).extendedState = anyInt()
+            assertEmpty(focused)
+        } finally {
+            service.exiting = realExiting
+        }
+    }
+
+    /** Closes this test's project, its window in [closingState], beside one whose window is in [neighbourState]. */
+    private fun closeBeside(
+        closingState: Int,
+        neighbourState: Int,
+        placesFrames: Boolean = false,
+    ): JFrame {
+        val other = openAnotherProject("neighbour")
+        val windowManager = fakeWindowManager()
+        val closing = fakeFrame(closingState)
+        val neighbour = fakeFrame(neighbourState)
+        `when`(windowManager.getFrame(project)).thenReturn(closing)
+        `when`(windowManager.getFrame(other)).thenReturn(neighbour)
+        arranger.placesFrames = placesFrames
+
+        service.projectClosing(project)
+        dispatchEvents()
+
+        assertTrue(focused.all { raised: Project -> raised == other })
+
+        return neighbour
+    }
+
+    fun `test closing without a window of its own or of the neighbour brings nothing up`() {
+        val other = openAnotherProject("neighbour")
+        val windowManager = fakeWindowManager()
+        val closing = fakeFrame()
+        val neighbour = fakeFrame(Frame.ICONIFIED)
+        `when`(windowManager.getFrame(other)).thenReturn(neighbour)
+        arranger.placesFrames = false
+
+        service.projectClosing(project)
+        `when`(windowManager.getFrame(project)).thenReturn(closing)
+        `when`(windowManager.getFrame(other)).thenReturn(null)
+        service.projectClosing(project)
+        dispatchEvents()
+
+        verify(neighbour, never()).extendedState = anyInt()
+        assertEmpty(focused)
+    }
+
+    fun `test closing the only project brings nothing up`() {
+        val windowManager = fakeWindowManager()
+        val closing = fakeFrame()
+        `when`(windowManager.getFrame(project)).thenReturn(closing)
+        arranger.placesFrames = false
+
+        service.projectClosing(project)
+        dispatchEvents()
+
+        assertEmpty(focused)
     }
 }

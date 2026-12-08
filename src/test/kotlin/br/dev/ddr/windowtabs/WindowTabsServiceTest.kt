@@ -1,11 +1,23 @@
 package br.dev.ddr.windowtabs
 
 import com.intellij.icons.AllIcons
+import com.intellij.ide.GeneralSettings
+import com.intellij.ide.RecentProjectMetaInfo
+import com.intellij.ide.RecentProjectsManagerBase
+import com.intellij.ide.impl.ProjectUtil
+import com.intellij.openapi.application.Application
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.util.io.FileUtilRt
 import com.intellij.openapi.wm.IdeFrame
+import com.intellij.openapi.wm.impl.welcomeScreen.WelcomeFrame
 import com.intellij.testFramework.PlatformTestUtil
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyInt
+import org.mockito.MockedStatic
+import org.mockito.Mockito.CALLS_REAL_METHODS
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockStatic
 import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
@@ -16,6 +28,9 @@ import java.awt.Frame
 import java.awt.GraphicsDevice
 import java.awt.Point
 import java.awt.Rectangle
+import java.lang.reflect.InvocationHandler
+import java.lang.reflect.Method
+import java.lang.reflect.Proxy
 import java.nio.file.Files
 import javax.swing.JPanel
 
@@ -135,9 +150,18 @@ class WindowTabsServiceTest : WindowTabsTestCase() {
         `when`(shown.getMousePosition(true)).thenReturn(Point(4, 2))
 
         assertNull(service.mouseOver(JPanel()))
+        assertEquals(Point(4, 2), service.mouseOver(showingWithMouseAt(Point(4, 2))))
         assertNull(WindowTabsService.mouseOverShowing(hidden))
         assertEquals(Point(4, 2), WindowTabsService.mouseOverShowing(shown))
     }
+
+    /** A panel that says it is on screen with the mouse over it, which a headless test cannot otherwise have. */
+    private fun showingWithMouseAt(point: Point): JPanel =
+        object : JPanel() {
+            override fun isShowing(): Boolean = true
+
+            override fun getMousePosition(allowChildren: Boolean): Point = point
+        }
 
     fun `test notifies listeners on the event thread`() {
         val calls = recordTabsChanged()
@@ -281,6 +305,7 @@ class WindowTabsServiceTest : WindowTabsTestCase() {
 
     fun `test the real focus raises the frame through AWT as well`() {
         val target = openAnotherProject("target")
+        val realFocus: (Project) -> Unit = service.focusWindow
         val windowManager = fakeWindowManager()
         val frame = fakeFrame()
         val content: JPanel =
@@ -290,7 +315,11 @@ class WindowTabsServiceTest : WindowTabsTestCase() {
         `when`((frame as IdeFrame).component).thenReturn(content)
         `when`(windowManager.getFrame(target)).thenReturn(frame)
 
-        WindowTabsService.raise(target)
+        mockStatic(ProjectUtil::class.java, CALLS_REAL_METHODS).use { platform: MockedStatic<ProjectUtil> ->
+            realFocus(target)
+
+            platform.verify { ProjectUtil.focusProjectWindow(target, true) }
+        }
 
         verify(frame).toFront()
     }
@@ -320,5 +349,71 @@ class WindowTabsServiceTest : WindowTabsTestCase() {
 
         service.isMac = true
         assertFalse(service.showsStrip(2))
+        assertTrue(service.isMac)
+        service.isMac = false
+        assertFalse(service.isMac)
+    }
+
+    fun `test a new service waits for the projects of the last session`() {
+        val folder = Files.createTempDirectory("last").toString()
+        val metadata = RecentProjectMetaInfo()
+        metadata.opened = true
+        val additionalInfo = RecentProjectsManagerBase.getInstanceEx().state.additionalInfo
+        val saved = additionalInfo.toMap()
+        val settings = GeneralSettings.getInstance()
+        val savedReopen = settings.isReopenLastProject
+        additionalInfo.clear()
+        additionalInfo[folder] = metadata
+        settings.isReopenLastProject = true
+
+        try {
+            val keys: List<String> = WindowTabsService().tabs(project).map { tab: WindowTab -> tab.key }
+
+            assertTrue(FileUtilRt.toSystemIndependentName(folder) in keys)
+        } finally {
+            additionalInfo.clear()
+            additionalInfo.putAll(saved)
+            settings.isReopenLastProject = savedReopen
+        }
+    }
+
+    fun `test closing a project asks for the Welcome screen once it is gone`() {
+        val other = openAnotherProject("other")
+
+        mockStatic(WelcomeFrame::class.java).use { welcome: MockedStatic<WelcomeFrame> ->
+            service.close(other)
+            dispatchEvents()
+
+            assertTrue(other.isDisposed)
+            welcome.verify(welcomeShown)
+        }
+    }
+
+    fun `test the real exit check reads the application`() {
+        val windowTabs: WindowTabsService = WindowTabsService.getInstance()
+        val quitting: Application = quittingApplication()
+
+        assertFalse(windowTabs.exiting())
+        mockStatic(ApplicationManager::class.java).use { applications: MockedStatic<ApplicationManager> ->
+            applications.`when`<Application>(applicationAsked).thenReturn(quitting)
+
+            assertTrue(windowTabs.exiting())
+        }
     }
 }
+
+/**
+ * An application that answers yes to whatever it is asked; the exit check is the only call made on it. A proxy, as
+ * Mockito cannot mock the platform's [Application] interface.
+ */
+private fun quittingApplication(): Application {
+    val loader: ClassLoader = Application::class.java.classLoader
+
+    return Proxy.newProxyInstance(loader, arrayOf(Application::class.java), alwaysYes) as Application
+}
+
+private val alwaysYes: InvocationHandler = InvocationHandler { _: Any, _: Method, _: Array<out Any?>? -> true }
+
+/** Outside the test class, so JUnit 3 does not take the lambda's synthetic method for a test. */
+private val applicationAsked: MockedStatic.Verification =
+    MockedStatic.Verification { ApplicationManager.getApplication() }

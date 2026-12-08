@@ -4,3 +4,6 @@ plugins {
 }
 
 rootProject.name = "window-tabs"
+
+// The PIT plugin that filters the mutants only the Kotlin compiler could tell apart (see its build file).
+include("mutation-filter")

@@ -11,16 +11,18 @@ import kotlin.math.pow
  * the new UI's light theme keeps a dark toolbar by default, and the theme's own text and icons vanish on it.
  */
 public object StripColors {
-    /** Stand-in text colours by whether the toolbar is dark and whether the text is dimmed. */
     private const val RED_WEIGHT: Double = 0.2126
     private const val GREEN_WEIGHT: Double = 0.7152
     private const val BLUE_WEIGHT: Double = 0.0722
     private const val MAX_CHANNEL: Double = 255.0
-    private const val LINEAR_LIMIT: Double = 0.03928
+
+    /** WCAG's linear stretch ends at 0.03928 of the channel, which on a 0 to 255 channel means up to 10. */
+    private const val LINEAR_LIMIT: Int = 10
     private const val LINEAR_DIVISOR: Double = 12.92
     private const val GAMMA_OFFSET: Double = 0.055
     private const val GAMMA: Double = 2.4
 
+    /** Stand-in text colours by whether the toolbar is dark and whether the text is dimmed. */
     private val STAND_INS: Map<Pair<Boolean, Boolean>, Color> =
         mapOf(
             (true to false) to Color(0xDFE1E5),
@@ -40,12 +42,15 @@ public object StripColors {
         toolbar: Color,
         dim: Boolean,
     ): Color {
-        if (contrast(themed, toolbar) >= MIN_CONTRAST) {
+        if (readable(contrast(themed, toolbar))) {
             return themed
         }
 
         return STAND_INS.getValue(ColorUtil.isDark(toolbar) to dim)
     }
+
+    /** Whether text at this contrast with the toolbar can still be read. */
+    internal fun readable(contrast: Double): Boolean = contrast >= MIN_CONTRAST
 
     /** The WCAG contrast ratio, from 1 for the same colour up to 21 for black on white. */
     public fun contrast(
@@ -64,7 +69,7 @@ public object StripColors {
     private fun channel(value: Int): Double {
         val share: Double = value / MAX_CHANNEL
 
-        if (share <= LINEAR_LIMIT) {
+        if (value <= LINEAR_LIMIT) {
             return share / LINEAR_DIVISOR
         }
 

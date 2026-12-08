@@ -127,6 +127,20 @@ class TabOrderTest {
     }
 
     @Test
+    fun `a project closed during this run is not taken for one closed before it, wherever it sits`() {
+        val older: List<String> = (1 until TabOrder.MAXIMUM_REMEMBERED).map { index: Int -> "old$index" }
+        val saved: List<String> = listOf("early") + older
+        val order = TabOrder(saved)
+        order.sync(listOf("early"))
+        order.sync(emptyList())
+
+        order.sync(listOf("new"))
+
+        assertEquals(listOf("new"), order.sync(listOf("new")))
+        assertEquals(listOf("early", "new"), order.sync(listOf("new", "early")))
+    }
+
+    @Test
     fun `reports nothing when the order stays the same`() {
         val reported = mutableListOf<List<String>>()
         val order = TabOrder(listOf("a", "b")) { keys: List<String> -> reported.add(keys) }
