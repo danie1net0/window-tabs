@@ -53,7 +53,12 @@ abstract class WindowTabsTestCase : HeavyPlatformTestCase() {
         Files.createDirectories(directory.resolve(".idea"))
         Files.writeString(directory.resolve(".idea/.name"), name)
 
-        return PlatformTestUtil.loadAndOpenProject(directory, testRootDisposable)
+        val opened = PlatformTestUtil.loadAndOpenProject(directory, testRootDisposable)
+        // Opening queues platform tasks (VCS refreshing the main menu) that cast WindowManager to WindowManagerEx:
+        // run them now, before a test swaps in fakeWindowManager().
+        dispatchEvents()
+
+        return opened
     }
 
     /** A project that was open and is now closed, for the code paths that must ignore disposed projects. */

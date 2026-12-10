@@ -68,6 +68,8 @@ test:
 
 mutation:
   stage: test
+  # Mutating everything, as a change to gradle.properties or the gate does, has taken just under an hour.
+  timeout: 90 minutes
   variables:
     # The script compares against the revision the merge request left, which a shallow clone does not have.
     GIT_DEPTH: 0
