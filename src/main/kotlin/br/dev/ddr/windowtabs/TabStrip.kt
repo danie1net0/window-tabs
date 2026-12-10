@@ -10,6 +10,7 @@ import javax.swing.JPanel
 import javax.swing.JViewport
 import javax.swing.Scrollable
 import javax.swing.SwingConstants
+import kotlin.math.sign
 
 public class TabStrip :
     JPanel(),
@@ -33,6 +34,12 @@ public class TabStrip :
      */
     private var scrollPending = false
 
+    /** Runs after each layout and any scroll to the selection, once the tabs sit where the user sees them. */
+    public var laidOut: () -> Unit = {}
+
+    /** The part of a pixel the wheel moved but the strip did not, kept for the next turn. */
+    private var wheelLeftover: Double = 0.0
+
     init {
         isOpaque = false
         layout = stripLayout
@@ -41,18 +48,11 @@ public class TabStrip :
     override fun doLayout() {
         super.doLayout()
 
-        if (!scrollPending) {
-            return
-        }
-
+        val index: Int? = selectedIndex?.takeIf { selected: Int -> scrollPending && selected < componentCount }
         scrollPending = false
-        val index: Int? = selectedIndex
+        index?.let { selected: Int -> scrollRectToVisible(getComponent(selected).bounds) }
 
-        if (index == null || index >= componentCount) {
-            return
-        }
-
-        scrollRectToVisible(getComponent(index).bounds)
+        laidOut()
     }
 
     /**
@@ -83,7 +83,7 @@ public class TabStrip :
         val index: Int = stripLayout.dropIndex(this, current)
         drag = null
 
-        remove(current.tab)
+        // Adding a child the strip already holds takes it out of its old slot first.
         add(current.tab, index)
         revalidate()
         repaint()
@@ -102,9 +102,7 @@ public class TabStrip :
         super.paintChildren(graphics)
 
         val tab: Component = draggedTab ?: return
-        val tabGraphics: Graphics = graphics.create(tab.x, tab.y, tab.width, tab.height)
-        tab.paint(tabGraphics)
-        tabGraphics.dispose()
+        Painting.inBounds(graphics, tab.bounds) { tabGraphics: Graphics -> tab.paint(tabGraphics) }
     }
 
     override fun getPreferredScrollableViewportSize(): Dimension = preferredSize
@@ -133,16 +131,21 @@ public class TabStrip :
 
     override fun getScrollableTracksViewportHeight(): Boolean = true
 
-    public fun scrollBy(wheelRotation: Int) {
+    /** A trackpad turns the wheel by fractions of a notch, so the strip follows it pixel by pixel. */
+    public fun scrollBy(wheelRotation: Double) {
         val viewport: JViewport? = parent as? JViewport
 
         if (viewport == null) {
             return
         }
 
-        val step: Int = getScrollableUnitIncrement(viewport.viewRect, SwingConstants.HORIZONTAL, wheelRotation)
+        val direction: Int = wheelRotation.sign.toInt()
+        val step: Int = getScrollableUnitIncrement(viewport.viewRect, SwingConstants.HORIZONTAL, direction)
+        val distance: Double = wheelRotation * step + wheelLeftover
+        val pixels: Int = distance.toInt()
+        wheelLeftover = distance - pixels
         val farthestLeft: Int = maxOf(0, width - viewport.width)
-        val left: Int = (viewport.viewPosition.x + wheelRotation * step).coerceIn(0, farthestLeft)
+        val left: Int = (viewport.viewPosition.x + pixels).coerceIn(0, farthestLeft)
         viewport.viewPosition = Point(left, 0)
     }
 

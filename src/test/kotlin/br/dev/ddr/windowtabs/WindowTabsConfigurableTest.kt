@@ -32,12 +32,15 @@ class WindowTabsConfigurableTest : WindowTabsTestCase() {
         configurable.reset()
         val calls = recordTabsChanged()
 
-        checkBoxes(component)[0].isSelected = true
+        checkBoxes(component).forEach { checkBox: JBCheckBox -> checkBox.isSelected = !checkBox.isSelected }
         assertTrue(configurable.isModified)
         configurable.apply()
         dispatchEvents()
 
-        assertTrue(WindowTabsSettings.getInstance().state.showWithSingleProject)
+        val options: WindowTabsSettings.Options = WindowTabsSettings.getInstance().state
+        assertTrue(options.showWithSingleProject)
+        assertFalse(options.showProjectIcons)
+        assertTrue(options.showOnMac)
         assertEquals(1, calls())
         configurable.disposeUIResources()
     }

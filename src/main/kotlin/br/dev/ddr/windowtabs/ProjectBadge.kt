@@ -12,6 +12,8 @@ import java.awt.font.GlyphVector
 import java.awt.geom.Rectangle2D
 import java.awt.geom.RoundRectangle2D
 import java.awt.image.BufferedImage
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 import javax.swing.Icon
 
@@ -39,31 +41,33 @@ public class ProjectBadge(
         left: Int,
         top: Int,
     ) {
-        val badge: Graphics2D = graphics.create() as Graphics2D
-        badge.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
-        badge.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
-        badge.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON)
-        badge.translate(left, top + 2 * drop)
+        Painting.onCopy(graphics) { badge: Graphics2D ->
+            badge.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            badge.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+            badge.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON)
+            badge.translate(left, top + 2 * drop)
 
-        val side: Float = size.toFloat()
-        val arc: Float = side * ARC_RATIO
-        badge.color = color
-        badge.fill(RoundRectangle2D.Float(0f, 0f, side, side, arc, arc))
+            val side: Float = size.toFloat()
+            val arc: Float = side * ARC_RATIO
+            badge.color = color
+            badge.fill(RoundRectangle2D.Float(0f, 0f, side, side, arc, arc))
 
-        val font: Font = JBUI.Fonts.label().deriveFont(Font.BOLD, side * FONT_RATIO)
-        val glyphs: GlyphVector = font.createGlyphVector(badge.fontRenderContext, initials)
-        val outline: Rectangle2D = glyphs.visualBounds
-        val glyphsLeft: Float = (side / 2 - outline.centerX).toFloat()
-        val baseline: Float = (side / 2 - outline.centerY).toFloat()
-        badge.color = Color.WHITE
-        badge.drawGlyphVector(glyphs, glyphsLeft, baseline)
-        badge.dispose()
+            val font: Font = JBUI.Fonts.label().deriveFont(Font.BOLD, side * FONT_RATIO)
+            val glyphs: GlyphVector = font.createGlyphVector(badge.fontRenderContext, initials)
+            val outline: Rectangle2D = glyphs.visualBounds
+            val glyphsLeft: Float = (side / 2 - outline.centerX).toFloat()
+            val baseline: Float = (side / 2 - outline.centerY).toFloat()
+            badge.color = Color.WHITE
+            badge.drawGlyphVector(glyphs, glyphsLeft, baseline)
+        }
     }
 
     public companion object {
         private const val ARC_RATIO: Float = 0.45f
         private const val FONT_RATIO: Float = 0.5f
         private const val MAXIMUM_INITIALS: Int = 2
+        private const val IDEA_FOLDER: String = ".idea"
+        private val ICON_FILES: List<String> = listOf("icon.svg", "icon.png")
 
         private val colors: MutableMap<String, Color> = ConcurrentHashMap()
         private val ownIcons: MutableMap<String, Boolean> = ConcurrentHashMap()
@@ -73,6 +77,35 @@ public class ProjectBadge(
             key: String,
             lookUp: () -> Boolean,
         ): Boolean = ownIcons.getOrPut(key, lookUp)
+
+        /** Whether the project at [projectPath] has its own icon.svg or icon.png where the IDE looks for one. */
+        public fun hasIconFile(projectPath: String): Boolean {
+            val ideaFolder: Path = ideaFolderOf(Path.of(projectPath))
+
+            return ICON_FILES.firstOrNull { name: String -> Files.isRegularFile(ideaFolder.resolve(name)) } != null
+        }
+
+        /**
+         * The IDE's own rule: a project folder keeps .idea inside it, while a project opened from a file, such as an
+         * .ipr or a Rider solution, keeps it at .idea/.idea.<name>/.idea beside that file.
+         */
+        private fun ideaFolderOf(project: Path): Path {
+            val parent: Path? = project.parent
+
+            if (Files.isDirectory(project) || parent == null) {
+                return project.resolve(IDEA_FOLDER)
+            }
+
+            val name: String = project.fileName.toString().substringBeforeLast('.')
+
+            return parent.resolve("$IDEA_FOLDER/$IDEA_FOLDER.$name/$IDEA_FOLDER")
+        }
+
+        /** Drops what was worked out for [key], so a project opening or closing picks up a changed icon or colour. */
+        public fun forget(key: String) {
+            colors.remove(key)
+            ownIcons.remove(key)
+        }
 
         /** Stands in when the IDE's icon cannot be read, so one bad project icon does not break the strip. */
         public val FALLBACK_COLOR: Color = Color.GRAY

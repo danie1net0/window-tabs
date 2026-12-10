@@ -2,17 +2,19 @@ import org.jetbrains.changelog.Changelog
 import org.jetbrains.intellij.platform.gradle.IntelliJPlatformType
 import org.jetbrains.intellij.platform.gradle.TestFrameworkType
 import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.FailureLevel
+import org.jetbrains.kotlin.gradle.dsl.JvmDefaultMode
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
     id("org.jetbrains.kotlin.jvm") version "2.4.10"
-    id("org.jetbrains.intellij.platform") version "2.19.0"
+    id("org.jetbrains.intellij.platform") version "2.20.1"
     id("org.jetbrains.changelog") version "2.5.0"
-    id("org.jetbrains.kotlinx.kover") version "0.9.8"
+    id("org.jetbrains.kotlinx.kover") version "0.9.11"
     id("org.jlleitschuh.gradle.ktlint") version "14.2.0"
     id("dev.detekt") version "2.0.0-alpha.6"
+    id("info.solidsoft.pitest") version "1.19.0"
 }
 
 group = "br.dev.ddr.windowtabs"
@@ -36,6 +38,7 @@ tasks.withType<KotlinCompile>().configureEach {
         // Kotlin 2.4 warns that API 2.0 is deprecated; that version is the point, so keep the warning out of -Werror.
         freeCompilerArgs.add("-Xsuppress-version-warnings")
         allWarningsAsErrors = true
+        jvmDefault = JvmDefaultMode.NO_COMPATIBILITY
     }
 }
 
@@ -57,6 +60,10 @@ dependencies {
         intellijIdea(providers.gradleProperty("platformVersion"))
         testFramework(TestFrameworkType.Platform)
     }
+
+    // The filter's coverage counts toward the same 100% rule, and PIT runs with the filter on its own classpath.
+    kover(project(":mutation-filter"))
+    pitest(project(":mutation-filter"))
 }
 
 changelog {
@@ -101,8 +108,12 @@ intellijPlatform {
                 .gradleProperty("verifyIdes")
                 .get()
                 .split(",")
-                .map { it.trim().split("-", limit = 2) }
-                .forEach { (code, version) -> create(IntelliJPlatformType.fromCode(code), version) }
+                .map { entry: String -> entry.trim().split("-", limit = 2) }
+                .forEach { (code: String, version: String) ->
+                    // Rider only resolves from its Maven artifacts; the installer route is unsupported for it.
+                    val type: IntelliJPlatformType = IntelliJPlatformType.fromCode(code)
+                    create(type, version) { useInstaller = type != IntelliJPlatformType.Rider }
+                }
         }
     }
 }
@@ -144,4 +155,54 @@ kover {
 
 tasks.check {
     dependsOn(tasks.koverVerify)
+}
+
+pitest {
+    pitestVersion = providers.gradleProperty("pitestVersion")
+    // -PmutationClasses=a.b.C*,a.b.D* narrows the run to what a branch changed; scripts/check-mutations.sh does that.
+    targetClasses =
+        providers
+            .gradleProperty("mutationClasses")
+            .map { classes: String -> classes.split(",") }
+            .orElse(listOf("$group.*"))
+    targetTests = listOf("$group.*")
+    // Each thread is a JVM with a light IDE in it, so the default stays small.
+    threads = providers.gradleProperty("mutationThreads").map { threads: String -> threads.toInt() }.orElse(2)
+    outputFormats = listOf("XML", "HTML")
+    timestampedReports = false
+    mutationThreshold = 100
+    // The null checks Kotlin writes around values that come from Java are not code of the plugin: no mutant in them.
+    avoidCallsTo = listOf("kotlin.jvm.internal")
+    // A mutant that breaks the IDE's start-up is slow to fail; only one that never ends should count as a timeout.
+    timeoutConstInMillis = 15000
+}
+
+// The Kover agent would count coverage of its own, and a mutant that allocates without end would leave a heap dump.
+val unwantedInMutation = listOf("kover", "HeapDumpOnOutOfMemoryError")
+
+tasks.pitest {
+    // The tests only run inside an IDE: PIT's JVMs get the classpath, the sandbox and the JVM arguments of the test
+    // task, which itself does not run. Each JVM sizes its garbage collector and compiler for two cores.
+    dependsOn(tasks.prepareTestSandbox, tasks.prepareTest, tasks.instrumentTestCode)
+    additionalClasspath.setFrom(
+        sourceSets.main.map { main: SourceSet -> main.output },
+        provider {
+            tasks.test
+                .get()
+                .classpath.files
+        },
+    )
+    childProcessJvmArgs.set(
+        provider {
+            val inherited = tasks.test.get().allJvmArgs
+
+            val kept =
+                inherited.filterNot { argument: String ->
+                    unwantedInMutation.any { unwanted: String -> unwanted in argument }
+                }
+
+            kept + "-XX:ActiveProcessorCount=2"
+        },
+    )
+    notCompatibleWithConfigurationCache("the IDE's JVM arguments are only known when the test task is configured")
 }

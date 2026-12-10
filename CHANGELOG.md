@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+
+- Right-clicking a tab offers closing the project or the other projects, copying the project's path and opening its
+  folder in the file manager.
+
 ### Fixed
 
 - The saved tab order survives quitting the IDE, which closes its projects one by one.
@@ -27,6 +32,25 @@ and versions follow [Semantic Versioning](https://semver.org).
 - Detached editor windows no longer get a strip of their own.
 - A tab's title gets its full width back when the mouse leaves it.
 - Refreshing the strip no longer checks the disk for project icons each time.
+- A window maximized on another monitor keeps its own restore size when a tab switch brings it over.
+- A project's badge and own icon are looked up again when it opens or closes, so a changed icon shows without
+  restarting the IDE.
+- Projects of the last session whose folder is gone no longer show a dimmed tab while the IDE reopens.
+- The tab under a still mouse shows its hover and close button after the strip refreshes, scrolls or a tab closes.
+- Trackpad scrolling moves the strip smoothly instead of in whole steps.
+- Tab titles, icons and shading follow the toolbar's colour, so they stay readable under the light theme's dark
+  toolbar.
+- Clicking a tab brings that project's window to the front on COSMIC, where it used to stay under the current one.
+- Where the desktop ignores where the plugin puts a window, as on COSMIC, switching minimizes the window left behind
+  instead of leaving the windows scattered. Maximized and stacked windows are left as they are. Closing the project
+  on screen there brings the window of the tab next to it back up, instead of leaving no project window in sight.
+
+### Changed
+
+- The strip finds a project's own icon on its own, and reads the last session and a window's saved size through
+  guarded calls, so a future IDE that drops those internal APIs loses a dimmed tab or a restore size at worst
+  instead of breaking the plugin.
+- The tab strip extension no longer overrides the platform's experimental `component` method.
 
 ## [0.2.0] - 2026-11-19
 

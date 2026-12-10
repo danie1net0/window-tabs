@@ -10,9 +10,9 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
 import com.intellij.openapi.util.SystemInfo
 import com.intellij.openapi.wm.WindowManager
-import com.intellij.openapi.wm.impl.welcomeScreen.WelcomeFrame
 import com.intellij.util.concurrency.AppExecutorUtil
-import java.awt.Frame
+import java.awt.Container
+import java.awt.Point
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import javax.swing.JFrame
@@ -22,6 +22,8 @@ public class WindowTabsService {
     /** The service outlives each test while the settings do not, so tests load the order again. */
     internal var order: TabOrder = savedOrder()
     private val reopening = ReopeningProjects()
+    private val normalSizes = NormalSizes()
+    internal val arranger = FrameArranger(normalSizes)
 
     /**
      * Runs [Runnable] once the IDE has gone quiet; tests swap it out to end the reopen on demand.
@@ -36,8 +38,14 @@ public class WindowTabsService {
     /** Whether the current OS counts as macOS for the strip; tests flip it to cover both sides. */
     internal var isMac: Boolean = SystemInfo.isMac
 
+    /** Where the mouse is over a container or its children; tests swap it out, as their events move no real mouse. */
+    internal var mouseOver: (Container) -> Point? = { container: Container -> mouseOverShowing(container) }
+
     /** Raises a project's window; tests swap it out because the real one needs real frames. */
-    internal var focusWindow: (Project) -> Unit = { project: Project -> ProjectUtil.focusProjectWindow(project, true) }
+    internal var focusWindow: (Project) -> Unit = { project: Project -> raise(project) }
+
+    /** Whether the IDE is shutting down; tests flip it, as the test application never exits. */
+    internal var exiting: () -> Boolean = { ApplicationManager.getApplication().isExitInProgress }
 
     init {
         reopening.expect(ReopeningProjects.fromLastSession())
@@ -95,13 +103,17 @@ public class WindowTabsService {
     }
 
     /**
-     * A project window is up: refresh the strips and wait for the next one before calling the reopen over.
+     * A project window is up: refresh the strips, its badge included, and wait for the next one before calling the
+     * reopen over.
      * Startup activities of several projects run on background threads at once, so the timer is handled on the EDT.
      */
     public fun projectOpened(project: Project) {
         ApplicationManager.getApplication().invokeLater(
             {
-                reopening.opened(WindowTab.Open(project).key)
+                val key: String = WindowTab.Open(project).key
+                ProjectBadge.forget(key)
+                WindowManager.getInstance().getFrame(project)?.let { frame: JFrame -> normalSizes.track(frame) }
+                reopening.opened(key)
                 notifyChanged()
                 pendingReopenEnd?.cancel(false)
                 pendingReopenEnd = scheduleReopenEnd(Runnable { reopenFinished() })
@@ -130,38 +142,34 @@ public class WindowTabsService {
         )
     }
 
-    /** Puts the target frame where the current one is and brings it to the front, so switching feels like a tab. */
+    /**
+     * Lines the target window up with the current one and brings it to the front, so switching feels like a tab.
+     * The raise waits for the click that asked for it to be fully handled: anything the click still does in the
+     * current window would hand the focus back to it, leaving the target under it.
+     */
     public fun switchTo(
         current: Project,
         target: Project,
     ) {
-        placeOver(current, target)
-        focusWindow(target)
+        arranger.arrange(current, target)
+        ApplicationManager.getApplication().invokeLater {
+            focusWindow(target)
+            arranger.hideLeftBehind(current, target)
+        }
     }
 
-    /** A target already maximized where it belongs stays put: new bounds would overwrite its restore size. */
-    private fun placeOver(
-        current: Project,
-        target: Project,
-    ) {
-        val windowManager: WindowManager = WindowManager.getInstance()
-        val source: JFrame? = windowManager.getFrame(current)
-        val destination: JFrame? = windowManager.getFrame(target)
+    /**
+     * Where switching minimizes the window left behind, closing the window on screen would leave no project window
+     * up, so the neighbour tab's window comes back. Not while the IDE exits: every window is about to go.
+     */
+    public fun projectClosing(project: Project) {
+        val neighbour: Project? = TabNavigator.neighbourOf(project)
 
-        if (source == null || destination == null) {
+        if (neighbour == null || exiting() || !arranger.uncover(project, neighbour)) {
             return
         }
 
-        val sameScreen: Boolean = source.graphicsConfiguration.device == destination.graphicsConfiguration.device
-
-        if (FramePlacement.alreadyInPlace(source.extendedState, destination.extendedState, sameScreen)) {
-            return
-        }
-
-        destination.extendedState = Frame.NORMAL
-        val placement: FramePlacement = FramePlacement.matching(source.extendedState, source.bounds, destination.size)
-        destination.bounds = placement.bounds
-        destination.extendedState = placement.extendedState
+        ApplicationManager.getApplication().invokeLater { focusWindow(neighbour) }
     }
 
     /** Brings the Welcome screen back once no project is left, as the platform's own close actions do. */
@@ -172,7 +180,7 @@ public class WindowTabsService {
             }
 
             ProjectManager.getInstance().closeAndDispose(project)
-            WelcomeFrame.showIfNoProjectOpened()
+            WelcomeScreen.showIfNoProjectOpened()
         }
     }
 
@@ -181,6 +189,24 @@ public class WindowTabsService {
         private const val REOPEN_QUIET_SECONDS: Long = 30L
 
         public fun getInstance(): WindowTabsService = service()
+
+        /**
+         * Under X11 the platform's raise only asks the window manager to activate the window, and COSMIC leaves it
+         * under the current one; AWT's own raise brings it up there too.
+         */
+        internal fun raise(project: Project) {
+            ProjectUtil.focusProjectWindow(project, true)
+            WindowManager.getInstance().getFrame(project)?.toFront()
+        }
+
+        /** Null off the container, and for one not on screen, which has no mouse to ask about. */
+        internal fun mouseOverShowing(container: Container): Point? {
+            if (!container.isShowing) {
+                return null
+            }
+
+            return container.getMousePosition(true)
+        }
 
         internal fun savedOrder(): TabOrder =
             TabOrder(WindowTabsSettings.getInstance().state.tabOrder) { keys: List<String> ->

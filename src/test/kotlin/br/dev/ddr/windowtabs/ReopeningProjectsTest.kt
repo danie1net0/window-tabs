@@ -2,7 +2,15 @@ package br.dev.ddr.windowtabs
 
 import com.intellij.ide.GeneralSettings
 import com.intellij.ide.RecentProjectMetaInfo
+import com.intellij.ide.RecentProjectsManager
 import com.intellij.ide.RecentProjectsManagerBase
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.testFramework.LoggedErrorProcessor
+import com.intellij.testFramework.replaceService
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
+import java.nio.file.Files
+import java.nio.file.Path
 
 class ReopeningProjectsTest : WindowTabsTestCase() {
     private val alpha = WindowTab.Reopening("/work/alpha", "alpha")
@@ -69,27 +77,68 @@ class ReopeningProjectsTest : WindowTabsTestCase() {
         assertEmpty(reopening.remaining(emptySet()))
     }
 
-    fun `test the last session's open projects, oldest first, skipping closed and hidden ones`() {
+    fun `test the last session's open projects, oldest first, skipping closed, hidden and missing ones`() {
+        val first = Files.createTempDirectory("first").toString()
+        val second = Files.createTempDirectory("second").toString()
         withLastSession(
-            "/work/second" to projectMetadata(opened = true, timestamp = 2, displayName = "Second"),
-            "/work/first" to projectMetadata(opened = true, timestamp = 1),
+            second to projectMetadata(opened = true, timestamp = 2, displayName = "Second"),
+            first to projectMetadata(opened = true, timestamp = 1),
             "/work/closed" to projectMetadata(opened = false, timestamp = 3),
             "/work/hidden" to projectMetadata(opened = true, timestamp = 4, hidden = true),
+            "/work/deleted" to projectMetadata(opened = true, timestamp = 5),
         ) {
             val projects = ReopeningProjects.fromLastSession()
 
+            assertEquals(listOf(first, second), projects.map { project: WindowTab.Reopening -> project.path })
             assertEquals(
-                listOf("/work/first", "/work/second"),
-                projects.map { project: WindowTab.Reopening -> project.path },
+                listOf(Path.of(first).fileName.toString(), "Second"),
+                projects.map { project: WindowTab.Reopening -> project.name },
             )
-            assertEquals(listOf("first", "Second"), projects.map { project: WindowTab.Reopening -> project.name })
         }
     }
 
     fun `test nothing to wait for when the IDE does not reopen projects`() {
-        withLastSession("/work/first" to projectMetadata(opened = true, timestamp = 1), reopen = false) {
+        val first = Files.createTempDirectory("first").toString()
+        withLastSession(first to projectMetadata(opened = true, timestamp = 1), reopen = false) {
             assertEmpty(ReopeningProjects.fromLastSession())
         }
+    }
+
+    fun `test nothing to wait for when the recent projects cannot be read`() {
+        val recentProjects = mock(RecentProjectsManagerBase::class.java)
+        `when`(recentProjects.state).thenThrow(NoSuchMethodError("getState"))
+        ApplicationManager
+            .getApplication()
+            .replaceService(RecentProjectsManager::class.java, recentProjects, testRootDisposable)
+
+        val warnings = mutableListOf<String>()
+        val recorder =
+            object : LoggedErrorProcessor() {
+                override fun processWarn(
+                    category: String,
+                    message: String,
+                    throwable: Throwable?,
+                ): Boolean {
+                    warnings.add(message)
+
+                    return false
+                }
+            }
+
+        LoggedErrorProcessor.executeWith<RuntimeException>(recorder) {
+            withReopenSetting(true) {
+                assertEmpty(ReopeningProjects.fromLastSession())
+            }
+        }
+
+        assertEquals(listOf("The last session's projects could not be read"), warnings)
+    }
+
+    fun `test network, WSL and unparsable paths count as present`() {
+        assertTrue(ReopeningProjects.mayExist("//wsl.localhost/Ubuntu/home/user/project"))
+        assertTrue(ReopeningProjects.mayExist("\\\\server\\share\\project"))
+        assertTrue(ReopeningProjects.mayExist("/work/\u0000broken"))
+        assertFalse(ReopeningProjects.mayExist("/work/deleted"))
     }
 
     private fun projectMetadata(
@@ -113,18 +162,28 @@ class ReopeningProjectsTest : WindowTabsTestCase() {
         reopen: Boolean = true,
         block: () -> Unit,
     ) {
-        val settings = GeneralSettings.getInstance()
-        val savedReopen = settings.isReopenLastProject
         val additionalInfo = RecentProjectsManagerBase.getInstanceEx().state.additionalInfo
         val saved = additionalInfo.toMap()
-        settings.isReopenLastProject = reopen
         additionalInfo.clear()
         additionalInfo.putAll(entries)
         try {
-            block()
+            withReopenSetting(reopen, block)
         } finally {
             additionalInfo.clear()
             additionalInfo.putAll(saved)
+        }
+    }
+
+    private fun withReopenSetting(
+        reopen: Boolean,
+        block: () -> Unit,
+    ) {
+        val settings = GeneralSettings.getInstance()
+        val savedReopen = settings.isReopenLastProject
+        settings.isReopenLastProject = reopen
+        try {
+            block()
+        } finally {
             settings.isReopenLastProject = savedReopen
         }
     }

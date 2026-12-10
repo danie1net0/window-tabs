@@ -1,12 +1,20 @@
 package br.dev.ddr.windowtabs
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.`when`
 import java.awt.Color
 import java.awt.Component
 import java.awt.Graphics
+import java.awt.Graphics2D
+import java.awt.RenderingHints
+import java.awt.font.FontRenderContext
 import java.awt.image.BufferedImage
+import java.nio.file.Files
 import javax.swing.Icon
 import kotlin.math.abs
 
@@ -131,6 +139,46 @@ class ProjectBadgeTest {
     }
 
     @Test
+    fun `works the colour out again once the project is forgotten`() {
+        var reads = 0
+        val icon = {
+            reads++
+            halves(Color(100, 0, 200))
+        }
+        ProjectBadge.colorFor("/work/forgotten", icon)
+        ProjectBadge.hasOwnIcon("/work/forgotten") { true }
+
+        ProjectBadge.forget("/work/forgotten")
+
+        ProjectBadge.colorFor("/work/forgotten", icon)
+        assertEquals(2, reads)
+        assertFalse(ProjectBadge.hasOwnIcon("/work/forgotten") { false })
+    }
+
+    @Test
+    fun `finds a project's own icon as an svg or a png where the IDE keeps it`() {
+        val svg = Files.createTempDirectory("svg")
+        val png = Files.createTempDirectory("png")
+        val plain = Files.createTempDirectory("plain")
+        Files.createDirectories(svg.resolve(".idea"))
+        Files.createDirectories(png.resolve(".idea"))
+        Files.createDirectories(plain.resolve(".idea/icon.svg"))
+        Files.writeString(svg.resolve(".idea/icon.svg"), "<svg/>")
+        Files.writeString(png.resolve(".idea/icon.png"), "png")
+
+        val solution = Files.createTempDirectory("solution")
+        Files.createDirectories(solution.resolve(".idea/.idea.Shop.Web/.idea"))
+        Files.writeString(solution.resolve(".idea/.idea.Shop.Web/.idea/icon.svg"), "<svg/>")
+        Files.writeString(solution.resolve("Shop.Web.sln"), "")
+
+        assertTrue(ProjectBadge.hasIconFile(svg.toString()))
+        assertTrue(ProjectBadge.hasIconFile(png.toString()))
+        assertFalse(ProjectBadge.hasIconFile(plain.toString()))
+        assertTrue(ProjectBadge.hasIconFile(solution.resolve("Shop.Web.sln").toString()))
+        assertFalse(ProjectBadge.hasIconFile("loose.ipr"))
+    }
+
+    @Test
     fun `averages a gradient and stays clear where either edge is`() {
         assertEquals(Color(150, 50, 100), ProjectBadge.colorOf(halves(Color(200, 100, 0))))
         assertEquals(0, ProjectBadge.colorOf(halves(Color(0, 0, 0, 0))).alpha)
@@ -154,6 +202,27 @@ class ProjectBadgeTest {
                 graphics.fillRect(left + 5, top, 5, iconHeight)
             }
         }
+
+    @Test
+    fun `rounds the corners by a fraction of the side, not past a circle`() {
+        val image = painted("")
+
+        assertTrue(Color(image.getRGB(5, 5), true).alpha > 200)
+    }
+
+    @Test
+    fun `smooths the square and the letters`() {
+        val graphics: Graphics = mock(Graphics::class.java)
+        val copy: Graphics2D = mock(Graphics2D::class.java)
+        `when`(graphics.create()).thenReturn(copy)
+        `when`(copy.fontRenderContext).thenReturn(FontRenderContext(null, true, true))
+
+        ProjectBadge("SP", Color.BLUE, SIZE).paintIcon(null, graphics, 0, 0)
+
+        verify(copy).setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+        verify(copy).setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
+        verify(copy).setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON)
+    }
 
     private companion object {
         const val SIZE: Int = 32

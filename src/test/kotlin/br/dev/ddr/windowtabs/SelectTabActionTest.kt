@@ -38,6 +38,7 @@ class SelectTabActionTest : WindowTabsTestCase() {
 
         action(2).actionPerformed(event(action(2)))
 
+        dispatchEvents()
         assertEquals(listOf(other), focused)
     }
 
@@ -49,6 +50,7 @@ class SelectTabActionTest : WindowTabsTestCase() {
         val unregistered = SelectTabAction()
         unregistered.actionPerformed(event(unregistered))
 
+        dispatchEvents()
         assertEmpty(focused)
     }
 

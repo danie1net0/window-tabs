@@ -10,6 +10,7 @@
       <li><b>Click a tab</b> to switch: that project's window takes the current window's size and position
           (or stays maximized) and comes to the front.</li>
       <li><b>Middle-click</b>, or the <b>×</b> shown on hover, closes the project.</li>
+      <li><b>Right-click</b> a tab to close the other projects, copy the project's path or open its folder.</li>
       <li><b>+</b> opens another project.</li>
       <li>While the IDE reopens the last session, projects still loading show as dimmed tabs.</li>
       <li><b>Alt+Shift+1…9</b> jump to a tab; <i>Window | Project Tabs</i> also has next and previous tab,

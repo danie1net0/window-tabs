@@ -4,35 +4,25 @@ import com.intellij.icons.AllIcons
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
-import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.ui.AnimatedIcon
+import com.intellij.ui.PopupHandler
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
-import org.mockito.Mockito.mock
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
-import java.awt.Color
-import java.awt.Component
-import java.awt.Dialog
 import java.awt.Frame
-import java.awt.KeyboardFocusManager
-import java.awt.Window
+import java.awt.Point
 import java.awt.event.MouseEvent
 import java.awt.event.MouseListener
 import java.awt.event.MouseWheelEvent
-import java.awt.image.BufferedImage
-import java.beans.PropertyChangeEvent
-import java.beans.PropertyChangeListener
-import java.nio.file.Files
 import javax.swing.JPanel
 import javax.swing.JScrollPane
-import javax.swing.SwingUtilities
 import javax.swing.ToolTipManager
 
-class WindowTabsBarTest : WindowTabsTestCase() {
+class WindowTabsBarTest : WindowTabsBarTestCase() {
     fun `test hidden while only one project is open`() {
         val bar = WindowTabsBar(project)
 
@@ -120,6 +110,7 @@ class WindowTabsBarTest : WindowTabsTestCase() {
         release(bar.tabs()[1], MouseEvent.BUTTON1)
 
         verify(destination, times(2)).extendedState = Frame.NORMAL
+        dispatchEvents()
         assertEquals(listOf(other), focused)
     }
 
@@ -136,6 +127,17 @@ class WindowTabsBarTest : WindowTabsTestCase() {
 
         verifyNoInteractions(windowManager)
         assertFalse(other.isDisposed)
+    }
+
+    fun `test open tabs have a menu and placeholders do not`() {
+        openAnotherProject("other")
+        WindowTabsService.getInstance().expectReopening(listOf(WindowTab.Reopening("/work/later", "later")))
+        val bar = WindowTabsBar(project)
+
+        val menus: List<Int> =
+            bar.tabs().map { tab: JPanel -> tab.mouseListeners.filterIsInstance<PopupHandler>().size }
+
+        assertEquals(listOf(1, 1, 0), menus)
     }
 
     fun `test middle click closes the tab's project`() {
@@ -365,6 +367,77 @@ class WindowTabsBarTest : WindowTabsTestCase() {
         assertTrue(other.isDisposed)
     }
 
+    fun `test a tab rebuilt under a still mouse shows hover`() {
+        openAnotherProject("other")
+        val bar = laidOut(WindowTabsBar(project))
+        mouse(bar.tabs()[1], MouseEvent.MOUSE_MOVED, 10, 10)
+        val before = bar.tabs()[1]
+        assertTrue(before.closeButton().isVisible)
+        bar.addNotify()
+
+        WindowTabsService.getInstance().notifyChanged()
+        dispatchEvents()
+        bar.strip().doLayout()
+
+        assertNotSame(before, bar.tabs()[1])
+        assertTrue(bar.tabs()[1].closeButton().isVisible)
+        assertFalse(bar.tabs()[0].closeButton().isVisible)
+        bar.removeNotify()
+    }
+
+    fun `test the tab sliding under the mouse after a close shows hover`() {
+        val second = openAnotherProject("second")
+        openAnotherProject("third")
+        val bar = laidOut(WindowTabsBar(project))
+        mouse(bar.tabs()[1], MouseEvent.MOUSE_MOVED, bar.tabs()[1].width * 3 / 4, 10)
+        bar.addNotify()
+
+        WindowTabsService.getInstance().close(second)
+        dispatchEvents()
+        bar.strip().doLayout()
+
+        assertEquals(2, bar.tabs().size)
+        assertTrue(bar.tabs()[1].closeButton().isVisible)
+        bar.removeNotify()
+    }
+
+    fun `test the event shows where the mouse is when the mouse cannot say`() {
+        openAnotherProject("other")
+        val bar = laidOut(WindowTabsBar(project))
+        val second = bar.tabs()[1]
+
+        second.dispatchEvent(MouseEvent(second, MouseEvent.MOUSE_MOVED, 0, 0, 10, 10, 0, false))
+
+        assertTrue(second.closeButton().isVisible)
+        assertFalse(bar.tabs()[0].closeButton().isVisible)
+    }
+
+    fun `test leaving one tab for the next moves the hover along`() {
+        openAnotherProject("other")
+        val bar = laidOut(WindowTabsBar(project))
+        val first = bar.tabs()[0]
+        mouse(first, MouseEvent.MOUSE_MOVED, 10, 10)
+
+        mouse(first, MouseEvent.MOUSE_EXITED, first.width + 5, 10)
+
+        assertFalse(first.closeButton().isVisible)
+        assertTrue(bar.tabs()[1].closeButton().isVisible)
+    }
+
+    fun `test a dragged tab keeps its look while the strip lays out`() {
+        openAnotherProject("other")
+        val bar = laidOut(WindowTabsBar(project))
+        val first = bar.tabs()[0]
+        mouse(first, MouseEvent.MOUSE_MOVED, 10, 10)
+        press(first, 10)
+        move(first, first.width + 10)
+
+        bar.strip().doLayout()
+
+        assertTrue(first.closeButton().isVisible)
+        assertFalse(bar.tabs()[1].closeButton().isVisible)
+    }
+
     fun `test plus button runs the open project action`() {
         val calls = mutableListOf<AnActionEvent>()
         val recorder =
@@ -398,51 +471,6 @@ class WindowTabsBarTest : WindowTabsTestCase() {
         }
     }
 
-    fun `test paints selected, hovered, plain and reopening tabs`() {
-        openAnotherProject("hovered")
-        openAnotherProject("plain")
-        WindowTabsService.getInstance().expectReopening(listOf(WindowTab.Reopening("/work/later", "later")))
-        val bar = WindowTabsBar(project)
-        bar.setSize(600, 30)
-        bar.doLayout()
-        bar.tabs().forEach { tab: JPanel ->
-            tab.setSize(200, 30)
-            tab.doLayout()
-        }
-        mouse(bar.tabs()[0], MouseEvent.MOUSE_ENTERED, 10, 10)
-        mouse(bar.tabs()[1], MouseEvent.MOUSE_ENTERED, 10, 10)
-
-        val image = BufferedImage(600, 30, BufferedImage.TYPE_INT_ARGB)
-        val graphics = image.createGraphics()
-        bar.paint(graphics.create())
-        bar.tabs().forEach { tab: JPanel -> tab.paint(graphics.create()) }
-        graphics.dispose()
-
-        val toolbar = JBUI.CurrentTheme.CustomFrameDecorations.mainToolbarBackground(true)
-        val selected = painted(bar.tabs()[0])
-        val plain = painted(bar.tabs()[2])
-        assertEquals(toolbar, bar.tabs()[0].background)
-        assertFalse(bar.background == toolbar)
-        assertEquals(bar.background, bar.tabs()[2].background)
-        assertFalse(bar.tabs()[1].background in listOf(toolbar, bar.background))
-        assertEquals(Color(selected.getRGB(4, 15), true), toolbar)
-        assertEquals(Color(selected.getRGB(100, 0), true), toolbar)
-        val plainFill = Color(plain.getRGB(4, 15), true)
-        assertEquals(plainFill, bar.background)
-        assertTrue(Color(plain.getRGB(100, 0), true).green < plainFill.green)
-        assertTrue(Color(plain.getRGB(100, 2), true).green < plainFill.green)
-        assertTrue(Color(plain.getRGB(199, 15), true).green < plainFill.green)
-    }
-
-    private fun painted(tab: JPanel): BufferedImage {
-        val image = BufferedImage(tab.width, tab.height, BufferedImage.TYPE_INT_ARGB)
-        val graphics = image.createGraphics()
-        tab.paint(graphics)
-        graphics.dispose()
-
-        return image
-    }
-
     fun `test hidden on macOS unless the settings ask for it`() {
         openAnotherProject("other")
         WindowTabsService.getInstance().isMac = true
@@ -457,34 +485,6 @@ class WindowTabsBarTest : WindowTabsTestCase() {
         WindowTabsSettings.getInstance().state.showWithSingleProject = true
 
         assertTrue(WindowTabsBar(project).isVisible)
-    }
-
-    fun `test tabs carry the project icon unless turned off`() {
-        assertTrue(WindowTabsBar(project).tabs()[0].title().icon is ProjectBadge)
-
-        WindowTabsSettings.getInstance().state.showProjectIcons = false
-        assertNull(WindowTabsBar(project).tabs()[0].title().icon)
-    }
-
-    fun `test a project's own icon shows as drawn instead of a badge`() {
-        val directory = Files.createTempDirectory("custom")
-        Files.createDirectories(directory.resolve(".idea"))
-        Files.writeString(
-            directory.resolve(".idea/icon.svg"),
-            """<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><circle cx="8" cy="8" r="4"/></svg>""",
-        )
-        val custom = PlatformTestUtil.loadAndOpenProject(directory, testRootDisposable)
-
-        val icon =
-            WindowTabsBar(custom)
-                .tabs()
-                .last()
-                .title()
-                .icon
-
-        assertNotNull(icon)
-        assertFalse(icon is ProjectBadge)
-        assertEquals(JBUI.scale(16), icon.iconWidth)
     }
 
     fun `test dragging a tab drops it where the mouse lets go`() {
@@ -526,119 +526,57 @@ class WindowTabsBarTest : WindowTabsTestCase() {
         val bar = laidOut(WindowTabsBar(project))
         val scrollPane = bar.getComponent(0) as JScrollPane
 
+        val fourth = bar.tabs()[3]
+        mouseOverStrip = Point(fourth.x + 10, 10)
+        assertFalse(fourth.closeButton().isVisible)
+
         val unit = MouseWheelEvent.WHEEL_UNIT_SCROLL
         scrollPane.dispatchEvent(
             MouseWheelEvent(scrollPane, MouseWheelEvent.MOUSE_WHEEL, 0, 0, 5, 5, 0, false, unit, 1, 1),
         )
         assertTrue(scrollPane.viewport.viewPosition.x > 0)
+        assertTrue(fourth.closeButton().isVisible)
     }
 
-    private fun WindowTabsBar.strip(): TabStrip = ((getComponent(0) as JScrollPane).viewport.view as TabStrip)
+    fun `test a drag starts once the mouse moves the threshold away from the press`() {
+        openAnotherProject("other")
+        val bar = laidOut(WindowTabsBar(project))
+        val first = bar.tabs()[0]
+        val threshold: Int = JBUI.scale(8)
 
-    private fun WindowTabsBar.tabs(): List<JPanel> {
-        val components: Array<Component> = strip().components
+        press(first, 50)
+        move(first, 50 + threshold - 1)
+        assertNull(bar.strip().draggedTab)
 
-        return components.map { component: Component -> component as JPanel }
+        move(first, 50 + threshold)
+        assertSame(first, bar.strip().draggedTab)
     }
 
-    private fun WindowTabsBar.plusButton(): JBLabel = getComponent(1) as JBLabel
+    fun `test letting go of a dragged tab over itself does not also click it`() {
+        val other = openAnotherProject("other")
+        fakeWindowManager().withFrames(project, other)
+        val bar = laidOut(WindowTabsBar(project))
+        val second = bar.tabs()[1]
 
-    private fun JPanel.labels(): List<JBLabel> = components.filterIsInstance<JBLabel>()
+        press(second, 50)
+        move(second, 20)
+        release(second, MouseEvent.BUTTON1, 20)
+        dispatchEvents()
 
-    private fun JPanel.title(): JBLabel = labels().first { label: JBLabel -> !label.text.isNullOrEmpty() }
-
-    private fun drag(
-        tab: JPanel,
-        startPosition: Int,
-        endPosition: Int,
-    ) {
-        press(tab, startPosition)
-        move(tab, endPosition)
-        val button: Int = MouseEvent.BUTTON1
-        tab.dispatchEvent(MouseEvent(tab, MouseEvent.MOUSE_RELEASED, 0, 0, endPosition, 5, 1, false, button))
+        assertNull(bar.strip().draggedTab)
+        assertEmpty(focused)
     }
 
-    private fun press(
-        tab: JPanel,
-        position: Int,
-    ) {
-        val pressed: Int = MouseEvent.BUTTON1_DOWN_MASK
-        val button: Int = MouseEvent.BUTTON1
-        tab.dispatchEvent(MouseEvent(tab, MouseEvent.MOUSE_PRESSED, 0, pressed, position, 5, 1, false, button))
-    }
+    fun `test the mouse leaving a tab lays it out again and repaints it`() {
+        openAnotherProject("other")
+        val bar = laidOut(WindowTabsBar(project))
+        val second = bar.tabs()[1]
+        mouse(second, MouseEvent.MOUSE_MOVED, 10, 10)
 
-    /** [position] is relative to where the tab is now, as the mouse moves it along. */
-    private fun move(
-        tab: JPanel,
-        position: Int,
-    ) {
-        val pressed: Int = MouseEvent.BUTTON1_DOWN_MASK
-        val button: Int = MouseEvent.BUTTON1
-        tab.dispatchEvent(MouseEvent(tab, MouseEvent.MOUSE_DRAGGED, 0, pressed, position, 5, 0, false, button))
-    }
+        val recorder = RepaintRecorder.recording { mouse(second, MouseEvent.MOUSE_EXITED, second.width + 50, 10) }
 
-    /** Only the strip's own listeners: the IDE's would react to a made-up window change. */
-    private fun activeWindowListeners(): List<PropertyChangeListener> =
-        KeyboardFocusManager
-            .getCurrentKeyboardFocusManager()
-            .getPropertyChangeListeners("activeWindow")
-            .filter { listener: PropertyChangeListener ->
-                listener.javaClass.name.startsWith(WindowTabsBar::class.java.name)
-            }
-
-    private fun dialog(modal: Boolean): Dialog {
-        val dialog = mock(Dialog::class.java)
-        `when`(dialog.isModal).thenReturn(modal)
-
-        return dialog
-    }
-
-    private fun activeWindowChanged(window: Window?) {
-        val focusManager: KeyboardFocusManager = KeyboardFocusManager.getCurrentKeyboardFocusManager()
-        val change = PropertyChangeEvent(focusManager, "activeWindow", null, window)
-        activeWindowListeners().forEach { listener: PropertyChangeListener -> listener.propertyChange(change) }
-    }
-
-    /** Lays the bar out by hand, as a headless test has no peer to do it; the viewport sizes the strip itself. */
-    private fun laidOut(bar: WindowTabsBar): WindowTabsBar {
-        val scrollPane = bar.getComponent(0) as JScrollPane
-        bar.setSize(600, 30)
-        bar.doLayout()
-        scrollPane.doLayout()
-        scrollPane.viewport.doLayout()
-        bar.strip().doLayout()
-
-        return bar
-    }
-
-    private fun JPanel.closeButton(): JBLabel = labels().first { label: JBLabel -> label.text.isNullOrEmpty() }
-
-    /** Ends a press on [tab], as a click once the mouse lets go over it. */
-    private fun release(
-        tab: JPanel,
-        button: Int,
-        horizontalPosition: Int = 1,
-    ) {
-        val event = MouseEvent(tab, MouseEvent.MOUSE_RELEASED, 0, 0, horizontalPosition, 1, 1, false, button)
-        tab.dispatchEvent(event)
-    }
-
-    /** Presses and lets go over [target], which gets a size first: a headless test lays nothing out. */
-    private fun click(
-        target: Component,
-        button: Int,
-    ) {
-        target.setSize(20, 20)
-        target.dispatchEvent(MouseEvent(target, MouseEvent.MOUSE_RELEASED, 0, 0, 1, 1, 1, false, button))
-    }
-
-    private fun mouse(
-        target: Component,
-        eventId: Int,
-        horizontalPosition: Int,
-        verticalPosition: Int,
-    ) {
-        target.dispatchEvent(MouseEvent(target, eventId, 0, 0, horizontalPosition, verticalPosition, 0, false))
-        SwingUtilities.invokeLater { }
+        assertFalse(second.closeButton().isVisible)
+        assertTrue(second in recorder.revalidated)
+        assertTrue(second in recorder.repainted)
     }
 }

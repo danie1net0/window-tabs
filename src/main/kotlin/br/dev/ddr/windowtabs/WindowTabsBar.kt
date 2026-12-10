@@ -11,7 +11,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import com.intellij.ui.AnimatedIcon
 import com.intellij.ui.ColorUtil
-import com.intellij.ui.JBColor
+import com.intellij.ui.PopupHandler
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
@@ -60,7 +60,8 @@ public class WindowTabsBar(
 
     init {
         isOpaque = true
-        border = JBUI.Borders.customLineBottom(EDGE)
+        border = JBUI.Borders.emptyBottom(1)
+        tabs.laidOut = { refreshHover() }
 
         add(scrollPane(), BorderLayout.CENTER)
         add(newProjectButton(), BorderLayout.EAST)
@@ -97,10 +98,12 @@ public class WindowTabsBar(
 
     override fun getBackground(): Color = recessedBackground()
 
-    /** The line under the toolbar; the selected tab paints over it to merge with the toolbar. */
+    /** The line under the toolbar and under the strip; the selected tab paints over the top one. */
     override fun paintComponent(graphics: Graphics) {
         super.paintComponent(graphics)
 
+        graphics.color = edge()
+        graphics.fillRect(0, height - insets.bottom, width, insets.bottom)
         paintTopEdge(graphics)
     }
 
@@ -114,9 +117,28 @@ public class WindowTabsBar(
         scrollPane.border = JBUI.Borders.empty()
         scrollPane.isOpaque = false
         scrollPane.viewport.isOpaque = false
-        scrollPane.addMouseWheelListener { wheel: MouseWheelEvent -> tabs.scrollBy(wheel.wheelRotation) }
+        scrollPane.addMouseWheelListener { wheel: MouseWheelEvent ->
+            tabs.scrollBy(wheel.preciseWheelRotation)
+            refreshHover()
+        }
 
         return scrollPane
+    }
+
+    /**
+     * The tab under the mouse shows as hovered, asked of the mouse itself each time so that tabs rebuilt, slid or
+     * scrolled under a mouse that has not moved still show it. A dragged tab keeps its look until it lands.
+     * When the mouse cannot say, as while the IDE shows its glass pane over the frame, the [event] that asked does.
+     */
+    private fun refreshHover(event: MouseEvent? = null) {
+        if (tabs.draggedTab != null) {
+            return
+        }
+
+        val mouse: Point? =
+            WindowTabsService.getInstance().mouseOver(tabs)
+                ?: event?.let { asked: MouseEvent -> SwingUtilities.convertPoint(asked.component, asked.point, tabs) }
+        tabs.components.filterIsInstance<Tab>().forEach { tab: Tab -> tab.hoverAt(mouse) }
     }
 
     /** Waits while a tab is dragged: the drop refreshes the strips anyway, and new tabs now would strand the drag. */
@@ -149,16 +171,19 @@ public class WindowTabsBar(
         rebuild()
     }
 
-    private fun view(tab: WindowTab): JPanel = panelFor(tab).apply { putClientProperty(KEY_PROPERTY, tab.key) }
+    private fun view(tab: WindowTab): JPanel {
+        val view: JPanel =
+            when (tab) {
+                is WindowTab.Open -> Tab(tab, tab.project == project)
+                is WindowTab.Reopening -> Placeholder(tab)
+            }
+        view.putClientProperty(KEY_PROPERTY, tab.key)
 
-    private fun panelFor(tab: WindowTab): JPanel =
-        when (tab) {
-            is WindowTab.Open -> Tab(tab, tab.project == project)
-            is WindowTab.Reopening -> Placeholder(tab)
-        }
+        return view
+    }
 
     private fun newProjectButton(): JBLabel {
-        val button = JBLabel(AllIcons.General.Add)
+        val button = JBLabel(StripColors.icon(AllIcons.General.Add, selectedBackground()))
         button.border = JBUI.Borders.empty(0, PLUS_PADDING)
         button.toolTipText = "Open project"
         button.cursor = Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
@@ -186,7 +211,7 @@ public class WindowTabsBar(
         private val target: Project = tab.project
         private var hovered = false
         private var grabX: Int? = null
-        private val closeButton = JBLabel(AllIcons.Actions.Close)
+        private val closeButton = JBLabel(toolbarIcon(AllIcons.Actions.Close))
         private val balance: Component = Box.createRigidArea(closeButton.preferredSize)
 
         init {
@@ -197,10 +222,10 @@ public class WindowTabsBar(
             val title = JBLabel(target.name, projectIcon(), SwingConstants.CENTER)
             title.font = JBUI.Fonts.label().asPlain()
             title.iconTextGap = JBUI.scale(ICON_GAP)
-            title.foreground = UIUtil.getContextHelpForeground()
+            title.foreground = titleColor(UIUtil.getContextHelpForeground(), true)
 
             if (selected) {
-                title.foreground = UIUtil.getLabelForeground()
+                title.foreground = titleColor(UIUtil.getLabelForeground(), false)
             }
 
             add(title, BorderLayout.CENTER)
@@ -212,12 +237,12 @@ public class WindowTabsBar(
             closeButton.addMouseListener(
                 object : MouseAdapter() {
                     override fun mouseEntered(event: MouseEvent) {
-                        closeButton.icon = AllIcons.Actions.CloseHovered
+                        closeButton.icon = toolbarIcon(AllIcons.Actions.CloseHovered)
                     }
 
                     override fun mouseExited(event: MouseEvent) {
-                        closeButton.icon = AllIcons.Actions.Close
-                        updateHover(event)
+                        closeButton.icon = toolbarIcon(AllIcons.Actions.Close)
+                        refreshHover(event)
                     }
                 },
             )
@@ -227,9 +252,11 @@ public class WindowTabsBar(
 
             val mouseHandler =
                 object : MouseAdapter() {
-                    override fun mouseEntered(event: MouseEvent): Unit = updateHover(event)
+                    override fun mouseEntered(event: MouseEvent): Unit = refreshHover(event)
 
-                    override fun mouseExited(event: MouseEvent): Unit = updateHover(event)
+                    override fun mouseExited(event: MouseEvent): Unit = refreshHover(event)
+
+                    override fun mouseMoved(event: MouseEvent): Unit = refreshHover(event)
 
                     override fun mousePressed(event: MouseEvent): Unit = press(event)
 
@@ -239,6 +266,7 @@ public class WindowTabsBar(
                 }
             addMouseListener(mouseHandler)
             addMouseMotionListener(mouseHandler)
+            PopupHandler.installPopupMenu(this, TabMenu(project, target).group(), ActionPlaces.POPUP)
         }
 
         private fun projectIcon(): Icon? {
@@ -257,7 +285,7 @@ public class WindowTabsBar(
             val manager: RecentProjectsManagerBase = RecentProjectsManagerBase.getInstanceEx()
             val size: Int = JBUI.scale(ICON_SIZE)
 
-            if (ProjectBadge.hasOwnIcon(tab.key) { manager.hasCustomIcon(target) }) {
+            if (ProjectBadge.hasOwnIcon(tab.key) { ProjectBadge.hasIconFile(tab.key) }) {
                 return manager.getProjectIcon(tab.key, true, ICON_SIZE, target.name)
             }
 
@@ -346,19 +374,23 @@ public class WindowTabsBar(
         }
 
         /** Hiding a child only invalidates, so the tab lays out again or the title keeps the close button's room. */
-        private fun updateHover(event: MouseEvent) {
-            val point: Point = SwingUtilities.convertPoint(event.component, event.point, this)
-            hovered = contains(point)
-            closeButton.isVisible = hovered
-            balance.isVisible = hovered
+        fun hoverAt(point: Point?) {
+            val inside: Boolean = point != null && bounds.contains(point)
+
+            if (inside == hovered) {
+                return
+            }
+
+            hovered = inside
+            closeButton.isVisible = inside
+            balance.isVisible = inside
 
             revalidate()
             repaint()
         }
 
+        /** The tab is not opaque, so Swing would paint nothing of its own under this. */
         override fun paintComponent(graphics: Graphics) {
-            super.paintComponent(graphics)
-
             graphics.color = background
             graphics.fillRect(0, 0, width, height)
 
@@ -388,7 +420,7 @@ public class WindowTabsBar(
 
             val title = JBLabel(tab.name, SwingConstants.CENTER)
             title.font = JBUI.Fonts.label().asPlain()
-            title.foreground = UIUtil.getLabelDisabledForeground()
+            title.foreground = titleColor(UIUtil.getLabelDisabledForeground(), true)
 
             val spinner = JBLabel(AnimatedIcon.Default.INSTANCE)
             add(title, BorderLayout.CENTER)
@@ -396,9 +428,8 @@ public class WindowTabsBar(
             add(Box.createRigidArea(spinner.preferredSize), BorderLayout.EAST)
         }
 
+        /** The placeholder is not opaque, so Swing would paint nothing of its own under this. */
         override fun paintComponent(graphics: Graphics) {
-            super.paintComponent(graphics)
-
             graphics.color = recessedBackground()
             graphics.fillRect(0, 0, width, height)
             paintTopEdge(graphics)
@@ -431,19 +462,30 @@ public class WindowTabsBar(
         private const val SHADOW_HEIGHT: Int = 4
         private const val HOVER_MIX: Double = 0.5
 
-        /** Shades the toolbar colour for the tabs behind the selected one, like macOS window tabs. */
-        private val RECESS_SHADE: JBColor =
-            JBColor(Color(0, 0, 0, LIGHT_RECESS_ALPHA), Color(0, 0, 0, DARK_RECESS_ALPHA))
-
-        /** Darkens whatever is under it, so the lines show on the toolbar colour and on the recessed tabs alike. */
-        private val EDGE: JBColor = JBColor(Color(0, 0, 0, LIGHT_EDGE_ALPHA), Color(0, 0, 0, DARK_EDGE_ALPHA))
-
-        private val SHADOW: JBColor = JBColor(Color(0, 0, 0, LIGHT_SHADOW_ALPHA), Color(0, 0, 0, DARK_SHADOW_ALPHA))
-
         /** The selected tab merges with the toolbar above it. */
         private fun selectedBackground(): Color = JBUI.CurrentTheme.CustomFrameDecorations.mainToolbarBackground(true)
 
-        private fun recessedBackground(): Color = ColorUtil.alphaBlending(RECESS_SHADE, selectedBackground())
+        /** Shades the toolbar colour for the tabs behind the selected one, like macOS window tabs. */
+        private fun recessShade(): Color = toolbarShade(LIGHT_RECESS_ALPHA, DARK_RECESS_ALPHA)
+
+        /** Darkens whatever is under it, so the lines show on the toolbar colour and on the recessed tabs alike. */
+        private fun edge(): Color = toolbarShade(LIGHT_EDGE_ALPHA, DARK_EDGE_ALPHA)
+
+        private fun shadow(): Color = toolbarShade(LIGHT_SHADOW_ALPHA, DARK_SHADOW_ALPHA)
+
+        private fun toolbarShade(
+            lightAlpha: Int,
+            darkAlpha: Int,
+        ): Color = StripColors.shade(selectedBackground(), lightAlpha, darkAlpha)
+
+        private fun titleColor(
+            themed: Color,
+            dim: Boolean,
+        ): Color = StripColors.title(themed, selectedBackground(), dim)
+
+        private fun toolbarIcon(icon: Icon): Icon = StripColors.icon(icon, selectedBackground())
+
+        private fun recessedBackground(): Color = ColorUtil.alphaBlending(recessShade(), selectedBackground())
 
         private fun unselectedBackground(hovered: Boolean): Color {
             if (hovered) {
@@ -453,20 +495,23 @@ public class WindowTabsBar(
             return recessedBackground()
         }
 
-        /** The tabs behind the selected one sit under a line and a soft shadow cast by the toolbar. */
+        /**
+         * The tabs behind the selected one sit under a line and a soft shadow cast by the toolbar. The edge colour
+         * stays set afterwards: every caller sets its own colour before painting on.
+         */
         private fun JPanel.paintTopEdge(graphics: Graphics) {
             val shadowHeight: Int = JBUI.scale(SHADOW_HEIGHT)
-            val graphics2D: Graphics2D = graphics.create() as Graphics2D
-            val fadedShadow: Color = ColorUtil.withAlpha(SHADOW, 0.0)
-            graphics2D.paint = GradientPaint(0f, 1f, SHADOW, 0f, (1 + shadowHeight).toFloat(), fadedShadow)
+            val graphics2D: Graphics2D = graphics as Graphics2D
+            val shadow: Color = shadow()
+            val fadedShadow: Color = ColorUtil.withAlpha(shadow, 0.0)
+            graphics2D.paint = GradientPaint(0f, 1f, shadow, 0f, (1 + shadowHeight).toFloat(), fadedShadow)
             graphics2D.fillRect(0, 1, width, shadowHeight)
-            graphics2D.color = EDGE
+            graphics2D.color = edge()
             graphics2D.fillRect(0, 0, width, 1)
-            graphics2D.dispose()
         }
 
         private fun JPanel.paintSeparator(graphics: Graphics) {
-            graphics.color = EDGE
+            graphics.color = edge()
             graphics.fillRect(width - 1, 0, 1, height)
         }
     }
