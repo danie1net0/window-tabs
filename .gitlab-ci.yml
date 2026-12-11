@@ -70,6 +70,11 @@ mutation:
   stage: test
   # Mutating everything, as a change to gradle.properties or the gate does, has taken just under an hour.
   timeout: 90 minutes
+  rules:
+    # A version tag points at code its merge request already mutated; mutating it all again only delays the release.
+    - if: $CI_COMMIT_TAG
+      when: never
+    - when: on_success
   variables:
     # The script compares against the revision the merge request left, which a shallow clone does not have.
     GIT_DEPTH: 0
@@ -103,7 +108,7 @@ verify:
 
 build:
   stage: build
-  needs: [ktlint, detekt, test, mutation, verify]
+  needs: [ktlint, detekt, test, { job: mutation, optional: true }, verify]
   script:
     - ./gradlew buildPlugin
   artifacts:
@@ -120,7 +125,7 @@ build:
 sign:
   stage: release
   extends: .version-tag
-  needs: [ktlint, detekt, test, mutation, verify]
+  needs: [ktlint, detekt, test, { job: mutation, optional: true }, verify]
   script:
     - VERSION="${CI_COMMIT_TAG#v}"
     # The tag and gradle.properties must name the same version, or the release would ship a mislabeled zip.
