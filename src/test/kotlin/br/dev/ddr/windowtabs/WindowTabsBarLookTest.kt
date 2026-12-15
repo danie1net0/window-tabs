@@ -5,10 +5,12 @@ import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.util.ui.JBUI
 import java.awt.Color
 import java.awt.Component
+import java.awt.Point
 import java.awt.event.MouseEvent
 import java.awt.image.BufferedImage
 import java.nio.file.Files
 import javax.swing.Box
+import javax.swing.Icon
 import javax.swing.JPanel
 
 /** How the strip looks: what it paints, how its tabs are styled and which icons they carry. */
@@ -143,13 +145,18 @@ class WindowTabsBarLookTest : WindowTabsBarTestCase() {
 
     fun `test the badge takes the colour of the IDE's own project icon`() {
         ProjectBadge.forget(keyOf(project))
+        val badge: Icon = WindowTabsBar(project).tabs()[0].title().icon
+        val image = BufferedImage(badge.iconWidth, badge.iconHeight, BufferedImage.TYPE_INT_ARGB)
+        val graphics = image.createGraphics()
 
-        val badge = WindowTabsBar(project).tabs()[0].title().icon as ProjectBadge
+        badge.paintIcon(null, graphics, 0, 0)
+        graphics.dispose()
 
-        val ideIcon = RecentProjectsManagerBase.getInstanceEx().getProjectIcon(keyOf(project), true)
-        val expected: Color = ProjectBadge.colorOf(ideIcon)
+        val ideIcon: Icon = RecentProjectsManagerBase.getInstanceEx().getProjectIcon(keyOf(project), true)
+        val expected: Color? = ProjectBadge.colorOf(ideIcon, null, Point())
+        assertNotNull(expected)
         assertFalse(expected == ProjectBadge.FALLBACK_COLOR)
-        assertEquals(expected, badge.color)
+        assertEquals(expected, Color(image.getRGB(1, badge.iconHeight / 2), true))
     }
 
     fun `test paints its own background, the toolbar's edge and shadow, and the line under the strip`() {

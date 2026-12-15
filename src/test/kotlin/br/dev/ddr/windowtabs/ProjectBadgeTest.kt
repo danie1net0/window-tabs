@@ -1,28 +1,37 @@
 package br.dev.ddr.windowtabs
 
+import com.intellij.ui.DeferredIcon
+import com.intellij.util.ui.EmptyIcon
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.ArgumentMatchers.any
+import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import org.mockito.invocation.InvocationOnMock
 import java.awt.Color
 import java.awt.Component
 import java.awt.Graphics
 import java.awt.Graphics2D
+import java.awt.Point
 import java.awt.RenderingHints
 import java.awt.font.FontRenderContext
 import java.awt.image.BufferedImage
 import java.nio.file.Files
 import javax.swing.Icon
+import javax.swing.JLabel
 import kotlin.math.abs
 
 class ProjectBadgeTest {
     private fun painted(initials: String): BufferedImage {
         val image = BufferedImage(SIZE + 4, SIZE + 4, BufferedImage.TYPE_INT_ARGB)
         val graphics = image.createGraphics()
-        ProjectBadge(initials, Color.BLUE, SIZE).paintIcon(null, graphics, 2, 2)
+        ProjectBadge(initials, SIZE, colorOn = BLUE).paintIcon(null, graphics, 2, 2)
         graphics.dispose()
 
         return image
@@ -47,12 +56,11 @@ class ProjectBadgeTest {
 
     @Test
     fun `is a square of the size it is given`() {
-        val badge = ProjectBadge("SP", Color.BLUE, SIZE)
+        val badge = ProjectBadge("SP", SIZE, colorOn = BLUE)
 
         assertEquals(SIZE, badge.iconWidth)
         assertEquals(SIZE, badge.iconHeight)
         assertEquals("SP", badge.initials)
-        assertEquals(Color.BLUE, badge.color)
     }
 
     @Test
@@ -77,7 +85,7 @@ class ProjectBadgeTest {
 
     @Test
     fun `a drop lowers the square inside a taller icon`() {
-        val badge = ProjectBadge("SP", Color.BLUE, SIZE, 2)
+        val badge = ProjectBadge("SP", SIZE, 2, BLUE)
         val image = BufferedImage(SIZE, SIZE + 4, BufferedImage.TYPE_INT_ARGB)
         val graphics = image.createGraphics()
 
@@ -121,37 +129,109 @@ class ProjectBadgeTest {
                 }
             }
 
-        assertEquals(Color.MAGENTA, ProjectBadge.colorOf(icon))
+        assertEquals(Color.MAGENTA, ProjectBadge.colorOf(icon, null, Point()))
     }
 
     @Test
     fun `works out a project's colour once and survives an icon that fails`() {
         var reads = 0
-        val icon = {
+        val read: () -> Color = {
             reads++
-            halves(Color(100, 0, 200))
+            Color.PINK
         }
 
-        assertEquals(Color(100, 0, 200), ProjectBadge.colorFor("/work/once", icon))
-        assertEquals(Color(100, 0, 200), ProjectBadge.colorFor("/work/once", icon))
+        assertEquals(Color.PINK, ProjectBadge.colorFor("/work/once", read))
+        assertEquals(Color.PINK, ProjectBadge.colorFor("/work/once", read))
         assertEquals(1, reads)
         assertEquals(ProjectBadge.FALLBACK_COLOR, ProjectBadge.colorFor("/work/broken") { error("unreadable icon") })
     }
 
     @Test
-    fun `works the colour out again once the project is forgotten`() {
-        var reads = 0
-        val icon = {
-            reads++
-            halves(Color(100, 0, 200))
+    fun `asks for the colour again until there is one`() {
+        assertEquals(ProjectBadge.FALLBACK_COLOR, ProjectBadge.colorFor("/work/pending") { null })
+        assertEquals(Color.PINK, ProjectBadge.colorFor("/work/pending") { Color.PINK })
+        assertEquals(Color.PINK, ProjectBadge.colorFor("/work/pending") { null })
+    }
+
+    @Test
+    fun `takes the colour of an icon the IDE works out later, once it repaints`() {
+        val icon = LateIcon()
+        val label = JLabel()
+        val badge = ProjectBadge("", SIZE, colorOn = ProjectBadge.ideColor("/work/late") { icon })
+
+        val before: Color = fillOf(badge, label)
+        icon.finish()
+        val after: Color = fillOf(badge, label)
+
+        assertEquals(ProjectBadge.FALLBACK_COLOR, before)
+        assertEquals(Color.MAGENTA, after)
+        assertEquals(listOf<Pair<Component?, Point>>(label to Point(7, 3), label to Point(7, 3)), icon.paints)
+    }
+
+    /** The colour of the middle of [badge], painted on [component] away from its corner. */
+    private fun fillOf(
+        badge: ProjectBadge,
+        component: Component,
+    ): Color {
+        val image = BufferedImage(SIZE + 7, SIZE + 3, BufferedImage.TYPE_INT_ARGB)
+        val graphics = image.createGraphics()
+        badge.paintIcon(component, graphics, 7, 3)
+        graphics.dispose()
+
+        return Color(image.getRGB(7 + SIZE / 2, 3 + SIZE / 2), true)
+    }
+
+    /**
+     * A project icon as IDEs from 2025.3 hand it out: computing it on the spot gives nothing, and painting it starts
+     * the work and gives nothing either until the IDE is done and repaints the component.
+     */
+    private class LateIcon : DeferredIcon {
+        val paints: MutableList<Pair<Component?, Point>> = mutableListOf()
+        private var done: Boolean = false
+
+        fun finish() {
+            done = true
         }
-        ProjectBadge.colorFor("/work/forgotten", icon)
+
+        override fun getBaseIcon(): Icon = EmptyIcon.create(20)
+
+        override fun evaluate(): Icon = EmptyIcon.create(16)
+
+        override fun getModificationCount(): Long = 0
+
+        override fun notifyPaint(
+            component: Component,
+            left: Int,
+            top: Int,
+        ): Unit = Unit
+
+        override fun getIconWidth(): Int = 20
+
+        override fun getIconHeight(): Int = 20
+
+        override fun paintIcon(
+            component: Component?,
+            graphics: Graphics,
+            left: Int,
+            top: Int,
+        ) {
+            paints += component to Point(left, top)
+
+            if (done) {
+                graphics.color = Color.MAGENTA
+                graphics.fillRect(left, top, iconWidth, iconHeight)
+            }
+        }
+    }
+
+    @Test
+    fun `works the colour out again once the project is forgotten`() {
+        ProjectBadge.colorFor("/work/forgotten") { Color.PINK }
         ProjectBadge.hasOwnIcon("/work/forgotten") { true }
 
         ProjectBadge.forget("/work/forgotten")
 
-        ProjectBadge.colorFor("/work/forgotten", icon)
-        assertEquals(2, reads)
+        assertEquals(Color.CYAN, ProjectBadge.colorFor("/work/forgotten") { Color.CYAN })
         assertFalse(ProjectBadge.hasOwnIcon("/work/forgotten") { false })
     }
 
@@ -179,12 +259,41 @@ class ProjectBadgeTest {
     }
 
     @Test
-    fun `averages a gradient and stays clear where either edge is`() {
-        assertEquals(Color(150, 50, 100), ProjectBadge.colorOf(halves(Color(200, 100, 0))))
-        assertEquals(0, ProjectBadge.colorOf(halves(Color(0, 0, 0, 0))).alpha)
+    fun `averages a gradient and has no colour where either edge is clear`() {
+        val clear = Color(0, 0, 0, 0)
+
+        assertEquals(Color(150, 50, 100), ProjectBadge.colorOf(halves(Color(200, 100, 0)), null, Point()))
+        assertNull(ProjectBadge.colorOf(halves(clear), null, Point()))
+        assertNull(ProjectBadge.colorOf(halves(Color(200, 100, 0), clear), null, Point()))
     }
 
-    private fun halves(right: Color): Icon =
+    @Test
+    fun `lets go of the graphics it reads the colour with`() {
+        val used: MutableList<Graphics2D> = mutableListOf()
+        val icon: Icon = mock(Icon::class.java)
+        `when`(icon.iconWidth).thenReturn(10)
+        `when`(icon.iconHeight).thenReturn(10)
+        `when`(icon.paintIcon(any(), any(), anyInt(), anyInt())).then { call: InvocationOnMock ->
+            val graphics: Graphics2D = call.getArgument(1)
+            assertNotNull(graphics.deviceConfiguration)
+            used.add(graphics)
+        }
+
+        ProjectBadge.colorOf(icon, null, Point())
+
+        assertEquals(2, used.size)
+        used.forEach { graphics: Graphics2D -> assertNull(graphics.deviceConfiguration) }
+    }
+
+    @Test
+    fun `keeps the fainter edge of a see-through gradient`() {
+        assertEquals(1, ProjectBadge.colorOf(halves(Color(200, 100, 0, 1)), null, Point())?.alpha)
+    }
+
+    private fun halves(
+        right: Color,
+        leftHalf: Color = Color(100, 0, 200),
+    ): Icon =
         object : Icon {
             override fun getIconWidth(): Int = 10
 
@@ -196,7 +305,7 @@ class ProjectBadgeTest {
                 left: Int,
                 top: Int,
             ) {
-                graphics.color = Color(100, 0, 200)
+                graphics.color = leftHalf
                 graphics.fillRect(left, top, 5, iconHeight)
                 graphics.color = right
                 graphics.fillRect(left + 5, top, 5, iconHeight)
@@ -217,7 +326,7 @@ class ProjectBadgeTest {
         `when`(graphics.create()).thenReturn(copy)
         `when`(copy.fontRenderContext).thenReturn(FontRenderContext(null, true, true))
 
-        ProjectBadge("SP", Color.BLUE, SIZE).paintIcon(null, graphics, 0, 0)
+        ProjectBadge("SP", SIZE, colorOn = BLUE).paintIcon(null, graphics, 0, 0)
 
         verify(copy).setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
         verify(copy).setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
@@ -226,5 +335,6 @@ class ProjectBadgeTest {
 
     private companion object {
         const val SIZE: Int = 32
+        val BLUE: (Component?, Point) -> Color = { _: Component?, _: Point -> Color.BLUE }
     }
 }
