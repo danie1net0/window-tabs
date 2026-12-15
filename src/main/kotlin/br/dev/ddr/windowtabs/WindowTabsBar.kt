@@ -289,9 +289,10 @@ public class WindowTabsBar(
                 return manager.getProjectIcon(tab.key, true, ICON_SIZE, target.name)
             }
 
-            val color: Color = ProjectBadge.colorFor(tab.key) { manager.getProjectIcon(tab.key, true) }
+            val colorOn: (Component?, Point) -> Color =
+                ProjectBadge.ideColor(tab.key) { manager.getProjectIcon(tab.key, true) }
 
-            return ProjectBadge(ProjectBadge.initialsOf(target.name), color, size, JBUI.scale(ICON_DROP))
+            return ProjectBadge(ProjectBadge.initialsOf(target.name), size, JBUI.scale(ICON_DROP), colorOn)
         }
 
         /**

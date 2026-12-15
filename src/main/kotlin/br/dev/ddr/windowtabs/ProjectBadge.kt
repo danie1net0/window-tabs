@@ -7,6 +7,7 @@ import java.awt.Component
 import java.awt.Font
 import java.awt.Graphics
 import java.awt.Graphics2D
+import java.awt.Point
 import java.awt.RenderingHints
 import java.awt.font.GlyphVector
 import java.awt.geom.Rectangle2D
@@ -18,18 +19,21 @@ import java.util.concurrent.ConcurrentHashMap
 import javax.swing.Icon
 
 /**
- * A rounded square in [color] with the project's [initials] centred on the letters' own outline, so they sit in the
+ * A rounded square with the project's [initials] centred on the letters' own outline, so they sit in the
  * middle whatever the font's ascent and descent. The IDE's generated project icon is not square on every platform and
  * crowds its letters against the edges, so the tabs draw their own.
  *
  * [drop] lowers the square inside a taller icon: a tab's visible area starts under the line and shadow at its top,
  * so a square centred on the tab's full height looks a little high.
+ *
+ * [colorOn] gives the square's colour each time it is painted, from the component and the corner it is painted at,
+ * as the IDE may still be working that colour out when the tab is built.
  */
 public class ProjectBadge(
     public val initials: String,
-    public val color: Color,
     private val size: Int,
     private val drop: Int = 0,
+    private val colorOn: (Component?, Point) -> Color,
 ) : Icon {
     override fun getIconWidth(): Int = size
 
@@ -49,7 +53,7 @@ public class ProjectBadge(
 
             val side: Float = size.toFloat()
             val arc: Float = side * ARC_RATIO
-            badge.color = color
+            badge.color = colorOn(component, Point(left, top))
             badge.fill(RoundRectangle2D.Float(0f, 0f, side, side, arc, arc))
 
             val font: Font = JBUI.Fonts.label().deriveFont(Font.BOLD, side * FONT_RATIO)
@@ -110,14 +114,31 @@ public class ProjectBadge(
         /** Stands in when the IDE's icon cannot be read, so one bad project icon does not break the strip. */
         public val FALLBACK_COLOR: Color = Color.GRAY
 
+        /** The colour of the IDE's generated icon for the project at [key], for a badge to paint itself with. */
+        public fun ideColor(
+            key: String,
+            ideIcon: () -> Icon,
+        ): (Component?, Point) -> Color =
+            { component: Component?, corner: Point -> colorFor(key) { colorOf(ideIcon(), component, corner) } }
+
         /**
-         * The colour of the IDE's generated icon for the project at [key], worked out once: computing that icon
-         * touches the disk, and every strip asks again on each refresh.
+         * The colour of the project at [key], worked out once: computing the IDE's icon touches the disk, and every
+         * strip asks again on each repaint. While [read] has no colour yet, the fallback shows and is not kept.
          */
         public fun colorFor(
             key: String,
-            ideIcon: () -> Icon,
-        ): Color = colors.getOrPut(key) { runCatching { colorOf(ideIcon()) }.getOrDefault(FALLBACK_COLOR) }
+            read: () -> Color?,
+        ): Color = colors[key] ?: readColor(key, read)
+
+        private fun readColor(
+            key: String,
+            read: () -> Color?,
+        ): Color {
+            val color: Color = runCatching(read).getOrDefault(FALLBACK_COLOR) ?: return FALLBACK_COLOR
+            colors[key] = color
+
+            return color
+        }
 
         /** The first letter of each of the first two words, as the IDE's own project icons show them. */
         public fun initialsOf(name: String): String =
@@ -129,24 +150,42 @@ public class ProjectBadge(
 
         /**
          * The fill of the IDE's generated icon, the middle of its left-to-right gradient, so the badge keeps
-         * that colour.
-         * The IDE hands out a deferred icon that paints nothing until computed, so it is computed here first.
+         * that colour, or null while the IDE has not worked the icon out.
+         *
+         * The IDE hands out a deferred icon that paints nothing until computed. Up to 2025.2 it can be computed on the
+         * spot. From 2025.3 that gives an empty icon: painting the deferred one is what starts the work, and the IDE
+         * then repaints [component] at [corner], where the icon has its colour.
          */
-        public fun colorOf(icon: Icon): Color {
-            val solid: Icon = evaluated(icon)
-            val image = BufferedImage(solid.iconWidth, solid.iconHeight, BufferedImage.TYPE_INT_ARGB)
+        public fun colorOf(
+            icon: Icon,
+            component: Component?,
+            corner: Point,
+        ): Color? = sampled(evaluated(icon), component, corner) ?: sampled(icon, component, corner)
+
+        private fun sampled(
+            icon: Icon,
+            component: Component?,
+            corner: Point,
+        ): Color? {
+            val image = BufferedImage(icon.iconWidth, icon.iconHeight, BufferedImage.TYPE_INT_ARGB)
             val imageGraphics: Graphics2D = image.createGraphics()
-            solid.paintIcon(null, imageGraphics, 0, 0)
+            imageGraphics.translate(-corner.x, -corner.y)
+            icon.paintIcon(component, imageGraphics, corner.x, corner.y)
             imageGraphics.dispose()
 
             val left = Color(image.getRGB(SAMPLE_INSET, image.height / 2), true)
             val right = Color(image.getRGB(image.width - 1 - SAMPLE_INSET, image.height / 2), true)
+            val alpha: Int = minOf(left.alpha, right.alpha)
+
+            if (alpha == 0) {
+                return null
+            }
 
             return Color(
                 (left.red + right.red) / 2,
                 (left.green + right.green) / 2,
                 (left.blue + right.blue) / 2,
-                minOf(left.alpha, right.alpha),
+                alpha,
             )
         }
 

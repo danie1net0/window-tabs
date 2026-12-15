@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Fixed
+
+- The badges of projects without their own icon have their colour back in IDEs from 2025.3, where they showed only
+  the initials.
+
 ## [0.3.0] - 2026-12-10
 
 ### Added

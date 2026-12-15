@@ -1,6 +1,5 @@
 package br.dev.ddr.windowtabs
 
-import com.intellij.icons.AllIcons
 import com.intellij.ide.GeneralSettings
 import com.intellij.ide.RecentProjectMetaInfo
 import com.intellij.ide.RecentProjectsManagerBase
@@ -22,6 +21,7 @@ import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import java.awt.Color
 import java.awt.Container
 import java.awt.Dimension
 import java.awt.Frame
@@ -130,15 +130,15 @@ class WindowTabsServiceTest : WindowTabsTestCase() {
 
     fun `test a project opening forgets its badge`() {
         var reads = 0
-        val icon = {
+        val read: () -> Color = {
             reads++
-            AllIcons.Actions.Close
+            Color.PINK
         }
-        ProjectBadge.colorFor(keyOf(project), icon)
+        ProjectBadge.colorFor(keyOf(project), read)
 
         service.projectOpened(project)
         dispatchEvents()
-        ProjectBadge.colorFor(keyOf(project), icon)
+        ProjectBadge.colorFor(keyOf(project), read)
 
         assertEquals(2, reads)
     }

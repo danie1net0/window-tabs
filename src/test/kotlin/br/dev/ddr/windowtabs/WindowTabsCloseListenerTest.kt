@@ -1,7 +1,7 @@
 package br.dev.ddr.windowtabs
 
-import com.intellij.icons.AllIcons
 import org.mockito.Mockito.`when`
+import java.awt.Color
 import java.awt.Frame
 
 class WindowTabsCloseListenerTest : WindowTabsTestCase() {
@@ -16,14 +16,14 @@ class WindowTabsCloseListenerTest : WindowTabsTestCase() {
 
     fun `test closing a project forgets its badge`() {
         var reads = 0
-        val icon = {
+        val read: () -> Color = {
             reads++
-            AllIcons.Actions.Close
+            Color.PINK
         }
-        ProjectBadge.colorFor(keyOf(project), icon)
+        ProjectBadge.colorFor(keyOf(project), read)
 
         WindowTabsCloseListener().projectClosed(project)
-        ProjectBadge.colorFor(keyOf(project), icon)
+        ProjectBadge.colorFor(keyOf(project), read)
 
         assertEquals(2, reads)
     }
