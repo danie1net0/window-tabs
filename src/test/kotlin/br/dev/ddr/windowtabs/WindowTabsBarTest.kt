@@ -13,6 +13,7 @@ import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
+import java.awt.Cursor
 import java.awt.Frame
 import java.awt.Point
 import java.awt.event.MouseEvent
@@ -424,6 +425,19 @@ class WindowTabsBarTest : WindowTabsBarTestCase() {
         assertTrue(bar.tabs()[1].closeButton().isVisible)
     }
 
+    fun `test leaving the close button straight out of the strip hides it`() {
+        openAnotherProject("other")
+        val bar: WindowTabsBar = laidOut(WindowTabsBar(project))
+        val second: JPanel = bar.tabs()[1]
+        mouse(second, MouseEvent.MOUSE_MOVED, 10, 10)
+        val close: JBLabel = second.closeButton()
+
+        mouse(close, MouseEvent.MOUSE_EXITED, 1, -second.height)
+
+        assertFalse(close.isVisible)
+        assertFalse(bar.tabs()[0].closeButton().isVisible)
+    }
+
     fun `test a dragged tab keeps its look while the strip lays out`() {
         openAnotherProject("other")
         val bar = laidOut(WindowTabsBar(project))
@@ -457,6 +471,12 @@ class WindowTabsBarTest : WindowTabsBarTestCase() {
         }
 
         assertEquals(1, calls.size)
+    }
+
+    fun `test plus button shows a hand cursor`() {
+        val button: JBLabel = WindowTabsBar(project).plusButton()
+
+        assertEquals(Cursor.HAND_CURSOR, button.cursor.type)
     }
 
     fun `test plus button does nothing when the open project action is missing`() {
