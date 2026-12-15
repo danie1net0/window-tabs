@@ -42,14 +42,13 @@ faixa no macOS, onde ela começa desligada porque o IDE já junta as janelas em 
 Cada projeto continua sendo uma janela própria; o plugin só faz a troca parecer uma aba.
 
 <p align="center">
-  <img src="art/marketplace-screenshot.png" alt="Janela do IDE com a faixa de abas mostrando quatro projetos abertos: storefront-api, billing-worker, admin-dashboard e docs-site" width="720">
+  <img src="art/marketplace/1-tab-switch.gif" alt="Cliques nas abas de quatro projetos numa janela do IDE: storefront-api, billing-worker, admin-dashboard e docs-site" width="800">
 </p>
 
 ## Instalação
 
-Baixe `window-tabs-<versão>.zip` dos artifacts do último
-[job `build`](https://gitlab.com/danie1net0/window-tabs/-/pipelines), ou gere o zip (abaixo). No IDE:
-**Settings → Plugins → ⚙ → Install Plugin from Disk…** e escolha o zip. Não precisa reiniciar.
+Instale o [Window Tabs](https://plugins.jetbrains.com/plugin/35844-window-tabs) pelo JetBrains Marketplace: no IDE, abra
+**Settings → Plugins → Marketplace**, procure por **Window Tabs** e clique em **Install**. Não precisa reiniciar.
 
 ## Linux / GNOME
 
