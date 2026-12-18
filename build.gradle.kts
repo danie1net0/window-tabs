@@ -173,8 +173,11 @@ pitest {
     mutationThreshold = 100
     // The null checks Kotlin writes around values that come from Java are not code of the plugin: no mutant in them.
     avoidCallsTo = listOf("kotlin.jvm.internal")
-    // A mutant that breaks the IDE's start-up is slow to fail; only one that never ends should count as a timeout.
-    timeoutConstInMillis = 15000
+    // Each mutated class gets a fresh JVM, and its first mutant boots the light IDE inside the timed test run: about
+    // 30 seconds on a CI runner. A shorter limit times that mutant out, PIT restarts the JVM and the next mutant boots
+    // the IDE again, so a whole class would count as killed without any assertion. Only a mutant that never ends should
+    // time out.
+    timeoutConstInMillis = 60000
 }
 
 // The Kover agent would count coverage of its own, and a mutant that allocates without end would leave a heap dump.
