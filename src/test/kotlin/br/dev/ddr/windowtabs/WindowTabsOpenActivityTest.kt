@@ -1,9 +1,13 @@
 package br.dev.ddr.windowtabs
 
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
 import kotlinx.coroutines.runBlocking
+import java.lang.reflect.Method
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Future
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.EmptyCoroutineContext
 
 class WindowTabsOpenActivityTest : WindowTabsTestCase() {
     private val scheduled = mutableListOf<Runnable>()
@@ -27,6 +31,18 @@ class WindowTabsOpenActivityTest : WindowTabsTestCase() {
         dispatchEvents()
 
         assertEquals(1, calls())
+    }
+
+    /** On the JVM the activity returns its result to the platform's coroutine, which must get Unit and not null. */
+    fun `test the activity finishes at once and hands Unit back to the platform`() {
+        val execute: Method =
+            WindowTabsOpenActivity::class.java.getMethod("execute", Project::class.java, Continuation::class.java)
+        val continuation: Continuation<Unit> =
+            Continuation(EmptyCoroutineContext) { result: Result<Unit> -> result.getOrThrow() }
+
+        val returned: Any? = execute.invoke(WindowTabsOpenActivity(), project, continuation)
+
+        assertSame(Unit, returned)
     }
 
     fun `test the reopen ends once no project has opened for a while`() {
