@@ -3,14 +3,14 @@ package br.dev.ddr.windowtabs
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.Disposer
-import com.intellij.openapi.wm.IdeFrame
 import com.intellij.openapi.wm.WindowManager
+import com.intellij.openapi.wm.ex.WindowManagerEx
+import com.intellij.openapi.wm.impl.IdeFrameImpl
 import com.intellij.testFramework.HeavyPlatformTestCase
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.testFramework.replaceService
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
-import org.mockito.Mockito.withSettings
 import java.awt.Frame
 import java.awt.GraphicsConfiguration
 import java.awt.GraphicsDevice
@@ -70,13 +70,16 @@ abstract class WindowTabsTestCase : HeavyPlatformTestCase() {
         return project
     }
 
-    /** ProjectUtil.focusProjectWindow casts the frame to IdeFrame, so the fake must be both. */
+    /**
+     * An IdeFrameImpl: both a JFrame and the IdeFrame ProjectUtil.focusProjectWindow casts the frame to, and the only
+     * kind of frame the WindowManagerEx of [fakeWindowManager] may hand out.
+     */
     protected fun fakeFrame(
         state: Int = Frame.NORMAL,
         bounds: Rectangle = Rectangle(0, 0, 800, 600),
         screen: GraphicsDevice = mainScreen,
     ): JFrame {
-        val frame = mock(JFrame::class.java, withSettings().extraInterfaces(IdeFrame::class.java))
+        val frame: JFrame = mock(IdeFrameImpl::class.java)
         val configuration = mock(GraphicsConfiguration::class.java)
         `when`(configuration.device).thenReturn(screen)
         `when`(frame.graphicsConfiguration).thenReturn(configuration)
@@ -93,8 +96,12 @@ abstract class WindowTabsTestCase : HeavyPlatformTestCase() {
         frames.forEach { (project: Project, frame: JFrame) -> `when`(getFrame(project)).thenReturn(frame) }
     }
 
+    /**
+     * A WindowManagerEx, not a plain WindowManager: the progress bar of a task a project's opening started can show up
+     * after the swap, and the platform casts the manager to WindowManagerEx to find a status bar for it.
+     */
     protected fun fakeWindowManager(): WindowManager {
-        val windowManager = mock(WindowManager::class.java)
+        val windowManager: WindowManager = mock(WindowManagerEx::class.java)
         val disposable = Disposer.newDisposable()
         Disposer.register(testRootDisposable, disposable)
         ApplicationManager.getApplication().replaceService(WindowManager::class.java, windowManager, disposable)
