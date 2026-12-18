@@ -12,6 +12,7 @@ import java.nio.file.Files
 import javax.swing.Box
 import javax.swing.Icon
 import javax.swing.JPanel
+import javax.swing.JScrollPane
 
 /** How the strip looks: what it paints, how its tabs are styled and which icons they carry. */
 class WindowTabsBarLookTest : WindowTabsBarTestCase() {
@@ -128,6 +129,12 @@ class WindowTabsBarLookTest : WindowTabsBarTestCase() {
         assertNotNull(icon)
         assertFalse(icon is ProjectBadge)
         assertEquals(JBUI.scale(16), icon.iconWidth)
+    }
+
+    fun `test the scrolling area draws no border of its own`() {
+        val scrollPane = WindowTabsBar(project).getComponent(0) as JScrollPane
+
+        assertEquals(JBUI.emptyInsets(), scrollPane.insets)
     }
 
     fun `test a tab's title, close button and spacer start out styled and hidden`() {

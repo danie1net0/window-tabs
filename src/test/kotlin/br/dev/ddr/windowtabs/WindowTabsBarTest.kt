@@ -78,6 +78,15 @@ class WindowTabsBarTest : WindowTabsBarTestCase() {
         bar.removeNotify()
     }
 
+    fun `test becomes displayable when added, like any panel`() {
+        val bar = WindowTabsBar(project)
+
+        bar.addNotify()
+
+        assertTrue(bar.isDisplayable)
+        bar.removeNotify()
+    }
+
     fun `test stops listening once removed`() {
         val bar = WindowTabsBar(project)
         bar.addNotify()
