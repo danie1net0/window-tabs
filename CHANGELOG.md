@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-18
+
 ### Fixed
 
 - The badges of projects without their own icon have their colour back in IDEs from 2025.3, where they showed only
@@ -92,7 +94,8 @@ and versions follow [Semantic Versioning](https://semver.org).
 - While the IDE reopens the last session, the projects still on their way show as dimmed tabs.
 - Exceptions and UI freezes attributed to the plugin can be reported to JetBrains Marketplace.
 
-[Unreleased]: https://gitlab.com/danie1net0/window-tabs/-/compare/v0.3.0...master
+[Unreleased]: https://gitlab.com/danie1net0/window-tabs/-/compare/v0.3.1...master
+[0.3.1]: https://gitlab.com/danie1net0/window-tabs/-/compare/v0.3.0...v0.3.1
 [0.3.0]: https://gitlab.com/danie1net0/window-tabs/-/compare/v0.2.0...v0.3.0
 [0.2.0]: https://gitlab.com/danie1net0/window-tabs/-/compare/v0.1.0...v0.2.0
 [0.1.0]: https://gitlab.com/danie1net0/window-tabs/-/tags/v0.1.0
