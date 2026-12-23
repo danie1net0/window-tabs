@@ -121,8 +121,8 @@ usuário, a não ser para quem ligou **Send error reports to JetBrains automatic
 
 ## Limitação
 
-A faixa usa o extension point `ideRootPaneNorth`, marcado como interno pela JetBrains. O `verifyPlugin` aceita (só
-falha por incompatibilidade real), mas uma versão futura do IDE pode mudar essa API.
+A faixa usa o extension point `ideRootPaneNorth`, marcado como interno pela JetBrains. O `verifyPlugin`, que falha a
+qualquer chamada de API interna, não o conta como uma, mas uma versão futura do IDE pode mudar essa API.
 
 ## Repositório
 

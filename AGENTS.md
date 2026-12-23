@@ -32,8 +32,9 @@ Gradle needs JDK 21+ (`JAVA_HOME`); detekt's JDK 21 toolchain is downloaded by t
   real frames go through `fakeWindowManager()` / `fakeFrame()`, never through a real `JFrame`.
 - Only platform API present in 2024.3 may be used; `verifyPlugin` against `IU-2024.3.6` catches anything newer.
 - Windows runs the tests on GitHub Actions (`.github/workflows/windows.yml`), from the GitHub mirror.
-- The tab strip uses the internal `ideRootPaneNorth` extension point; `verifyPlugin` only fails on real
-  incompatibilities, so check its report for new internal API usages after upgrading the platform.
+- No internal platform API (`@ApiStatus.Internal`): JetBrains Marketplace turns down an update that calls it, and
+  `verifyPlugin` fails on any such usage. The `ideRootPaneNorth` extension point of the tab strip, which JetBrains
+  marks as internal, is the one piece the verifier does not count; check its report after upgrading the platform.
 
 ## Releases
 

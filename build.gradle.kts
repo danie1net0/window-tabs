@@ -100,8 +100,14 @@ intellijPlatform {
     }
 
     pluginVerification {
-        // The tab strip relies on the internal ideRootPaneNorth extension point, so only real breakage fails the build.
-        failureLevel = listOf(FailureLevel.COMPATIBILITY_PROBLEMS, FailureLevel.INVALID_PLUGIN, FailureLevel.MISSING_DEPENDENCIES)
+        // JetBrains Marketplace turns down an update that calls internal platform API: such a call fails here first.
+        failureLevel =
+            listOf(
+                FailureLevel.COMPATIBILITY_PROBLEMS,
+                FailureLevel.INVALID_PLUGIN,
+                FailureLevel.MISSING_DEPENDENCIES,
+                FailureLevel.INTERNAL_API_USAGES,
+            )
         ides {
             // "IU-2024.3.6,PS-2026.3,...": the oldest supported platform plus the newest of each IDE family.
             providers

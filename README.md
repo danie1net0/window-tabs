@@ -121,8 +121,8 @@ except for users who turned on **Send error reports to JetBrains automatically**
 
 ## Limitation
 
-The strip uses the `ideRootPaneNorth` extension point, which JetBrains marks as internal. `verifyPlugin` accepts it
-(it only fails on real incompatibilities), but a future IDE release may change that API.
+The strip uses the `ideRootPaneNorth` extension point, which JetBrains marks as internal. `verifyPlugin`, which fails
+on any call to internal API, does not count it as one, but a future IDE release may change that API.
 
 ## Repository
 
