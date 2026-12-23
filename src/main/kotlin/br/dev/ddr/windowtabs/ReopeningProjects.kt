@@ -1,10 +1,6 @@
 package br.dev.ddr.windowtabs
 
 import com.intellij.ide.GeneralSettings
-import com.intellij.ide.RecentProjectMetaInfo
-import com.intellij.ide.RecentProjectsManagerBase
-import com.intellij.openapi.diagnostic.Logger
-import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.util.io.FileUtilRt
 import java.nio.file.Files
 import java.nio.file.InvalidPathException
@@ -54,33 +50,15 @@ public class ReopeningProjects {
     }
 
     public companion object {
-        private val LOG: Logger = logger<ReopeningProjects>()
-
         /**
-         * The internal recent-projects state is the only record of the last session; should a future IDE take it away,
-         * the strip goes without placeholders rather than failing to start.
+         * Nothing to wait for when the IDE does not reopen the last session's projects. What that session held comes
+         * from the plugin's own record, as the IDE's is internal API.
          */
-        public fun fromLastSession(): List<WindowTab.Reopening> =
-            try {
-                lastOpenedProjects(GeneralSettings.getInstance().isReopenLastProject)
-            } catch (error: LinkageError) {
-                LOG.warn("The last session's projects could not be read", error)
-                emptyList()
-            }
+        public fun fromLastSession(): List<WindowTab.Reopening> {
+            val reopens: Boolean = GeneralSettings.getInstance().isReopenLastProject
+            val lastSession: List<WindowTab.Reopening> = LastSession.getInstance().projects()
 
-        /** Nothing to wait for when the IDE does not reopen the last session's projects ([reopens] off). */
-        private fun lastOpenedProjects(reopens: Boolean): List<WindowTab.Reopening> {
-            val recentProjects: RecentProjectsManagerBase = RecentProjectsManagerBase.getInstanceEx()
-
-            return recentProjects.state.additionalInfo.entries
-                .takeIf { _: Set<Map.Entry<String, RecentProjectMetaInfo>> -> reopens }
-                .orEmpty()
-                .filter { (path: String, metadata: RecentProjectMetaInfo) ->
-                    metadata.opened && !metadata.hidden && mayExist(path)
-                }.sortedBy { (_, metadata: RecentProjectMetaInfo) -> metadata.projectOpenTimestamp }
-                .map { (path: String, metadata: RecentProjectMetaInfo) ->
-                    WindowTab.Reopening(path, metadata.displayName ?: recentProjects.getProjectName(path))
-                }
+            return lastSession.filter { project: WindowTab.Reopening -> reopens && mayExist(project.path) }
         }
 
         /**

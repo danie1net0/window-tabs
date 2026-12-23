@@ -39,6 +39,8 @@
     <applicationListeners>
         <listener class="br.dev.ddr.windowtabs.WindowTabsCloseListener"
                   topic="com.intellij.openapi.project.ProjectManagerListener"/>
+        <listener class="br.dev.ddr.windowtabs.WindowTabsExitListener"
+                  topic="com.intellij.ide.AppLifecycleListener"/>
     </applicationListeners>
     <actions>
         <group id="WindowTabs.Actions" text="Project Tabs" popup="true">

@@ -44,8 +44,8 @@ public class WindowTabsService {
     /** Raises a project's window; tests swap it out because the real one needs real frames. */
     internal var focusWindow: (Project) -> Unit = { project: Project -> raise(project) }
 
-    /** Whether the IDE is shutting down; tests flip it, as the test application never exits. */
-    internal var exiting: () -> Boolean = { ApplicationManager.getApplication().isExitInProgress }
+    /** Whether the IDE is exiting: [WindowTabsExitListener] says so, as the application's own flag is internal. */
+    internal var exiting: Boolean = false
 
     init {
         reopening.expect(ReopeningProjects.fromLastSession())
@@ -114,6 +114,7 @@ public class WindowTabsService {
                 ProjectBadge.forget(key)
                 WindowManager.getInstance().getFrame(project)?.let { frame: JFrame -> normalSizes.track(frame) }
                 reopening.opened(key)
+                LastSession.getInstance().remember(ProjectManager.getInstance().openProjects.toList())
                 notifyChanged()
                 pendingReopenEnd?.cancel(false)
                 pendingReopenEnd = scheduleReopenEnd(Runnable { reopenFinished() })
@@ -165,7 +166,7 @@ public class WindowTabsService {
     public fun projectClosing(project: Project) {
         val neighbour: Project? = TabNavigator.neighbourOf(project)
 
-        if (neighbour == null || exiting() || !arranger.uncover(project, neighbour)) {
+        if (neighbour == null || exiting || !arranger.uncover(project, neighbour)) {
             return
         }
 

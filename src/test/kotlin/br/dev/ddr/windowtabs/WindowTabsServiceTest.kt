@@ -1,11 +1,7 @@
 package br.dev.ddr.windowtabs
 
 import com.intellij.ide.GeneralSettings
-import com.intellij.ide.RecentProjectMetaInfo
-import com.intellij.ide.RecentProjectsManagerBase
 import com.intellij.ide.impl.ProjectUtil
-import com.intellij.openapi.application.Application
-import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.io.FileUtilRt
 import com.intellij.openapi.wm.IdeFrame
@@ -28,9 +24,6 @@ import java.awt.Frame
 import java.awt.GraphicsDevice
 import java.awt.Point
 import java.awt.Rectangle
-import java.lang.reflect.InvocationHandler
-import java.lang.reflect.Method
-import java.lang.reflect.Proxy
 import java.nio.file.Files
 import javax.swing.JPanel
 
@@ -355,27 +348,34 @@ class WindowTabsServiceTest : WindowTabsTestCase() {
     }
 
     fun `test a new service waits for the projects of the last session`() {
-        val folder = Files.createTempDirectory("last").toString()
-        val metadata = RecentProjectMetaInfo()
-        metadata.opened = true
-        val additionalInfo = RecentProjectsManagerBase.getInstanceEx().state.additionalInfo
-        val saved = additionalInfo.toMap()
+        val folder = FileUtilRt.toSystemIndependentName(Files.createTempDirectory("last").toString())
         val settings = GeneralSettings.getInstance()
         val savedReopen = settings.isReopenLastProject
-        additionalInfo.clear()
-        additionalInfo[folder] = metadata
+        LastSession.getInstance().state.paths = mutableListOf(folder)
+        LastSession.getInstance().state.names = mutableListOf("last")
         settings.isReopenLastProject = true
 
         try {
             val keys: List<String> = WindowTabsService().tabs(project).map { tab: WindowTab -> tab.key }
 
-            assertTrue(FileUtilRt.toSystemIndependentName(folder) in keys)
+            assertTrue(folder in keys)
         } finally {
-            additionalInfo.clear()
-            additionalInfo.putAll(saved)
             settings.isReopenLastProject = savedReopen
         }
     }
+
+    fun `test an opened project joins the list the next start reopens`() {
+        val other = openAnotherProject("other")
+        LastSession.getInstance().remember(emptyList())
+
+        service.projectOpened(other)
+        dispatchEvents()
+
+        assertEquals(listOf(keyOf(project) to project.name, keyOf(other) to "other"), sessionProjects())
+    }
+
+    private fun sessionProjects(): List<Pair<String, String>> =
+        LastSession.getInstance().projects().map { reopened: WindowTab.Reopening -> reopened.path to reopened.name }
 
     fun `test closing a project asks for the Welcome screen once it is gone`() {
         val other = openAnotherProject("other")
@@ -389,31 +389,7 @@ class WindowTabsServiceTest : WindowTabsTestCase() {
         }
     }
 
-    fun `test the real exit check reads the application`() {
-        val windowTabs: WindowTabsService = WindowTabsService.getInstance()
-        val quitting: Application = quittingApplication()
-
-        assertFalse(windowTabs.exiting())
-        mockStatic(ApplicationManager::class.java).use { applications: MockedStatic<ApplicationManager> ->
-            applications.`when`<Application>(applicationAsked).thenReturn(quitting)
-
-            assertTrue(windowTabs.exiting())
-        }
+    fun `test the IDE is not taken for exiting until it says so`() {
+        assertFalse(service.exiting)
     }
 }
-
-/**
- * An application that answers yes to whatever it is asked; the exit check is the only call made on it. A proxy, as
- * Mockito cannot mock the platform's [Application] interface.
- */
-private fun quittingApplication(): Application {
-    val loader: ClassLoader = Application::class.java.classLoader
-
-    return Proxy.newProxyInstance(loader, arrayOf(Application::class.java), alwaysYes) as Application
-}
-
-private val alwaysYes: InvocationHandler = InvocationHandler { _: Any, _: Method, _: Array<out Any?>? -> true }
-
-/** Outside the test class, so JUnit 3 does not take the lambda's synthetic method for a test. */
-private val applicationAsked: MockedStatic.Verification =
-    MockedStatic.Verification { ApplicationManager.getApplication() }

@@ -5,6 +5,14 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- The plugin no longer calls internal IDE API, which JetBrains Marketplace does not accept. It keeps its own record
+  of the projects open as the IDE exits, so the first start after updating shows no dimmed tabs for the projects
+  still reopening; they are back from the start after that.
+- A window that has been maximized ever since the IDE started comes off maximized at the size of the screen after a
+  tab switch brought it over from another monitor: the restore size the IDE saved for it is out of a plugin's reach.
+
 ## [0.3.1] - 2026-12-18
 
 ### Fixed

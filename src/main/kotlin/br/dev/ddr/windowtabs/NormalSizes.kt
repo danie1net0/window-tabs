@@ -1,6 +1,5 @@
 package br.dev.ddr.windowtabs
 
-import com.intellij.openapi.wm.impl.IdeFrameImpl
 import java.awt.Dimension
 import java.awt.Frame
 import java.awt.event.ComponentAdapter
@@ -37,8 +36,11 @@ public class NormalSizes {
         )
     }
 
-    /** A window never unmaximized since it was tracked falls back on the size the IDE saved when it maximized it. */
-    public fun of(frame: Frame): Dimension? = sizes[frame] ?: savedByIde(frame)
+    /**
+     * Null for a window maximized ever since it was tracked: the size the IDE saved when it maximized it is internal
+     * API, out of a plugin's reach.
+     */
+    public fun of(frame: Frame): Dimension? = sizes[frame]
 
     private fun remember(frame: Frame) {
         if (frame.extendedState and Frame.MAXIMIZED_BOTH != 0) {
@@ -46,15 +48,5 @@ public class NormalSizes {
         }
 
         sizes[frame] = frame.size
-    }
-
-    private companion object {
-        /** The IDE's own record is internal API, so an IDE without it only loses the fallback. */
-        fun savedByIde(frame: Frame): Dimension? =
-            try {
-                (frame as? IdeFrameImpl)?.normalBounds?.size
-            } catch (ignored: LinkageError) {
-                null
-            }
     }
 }
