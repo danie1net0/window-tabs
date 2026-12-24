@@ -59,7 +59,6 @@ public class WindowTabsBar(
         }
 
     init {
-        isOpaque = true
         border = JBUI.Borders.emptyBottom(1)
         tabs.laidOut = { refreshHover() }
 

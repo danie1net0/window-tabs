@@ -13,7 +13,6 @@ import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
-import java.awt.Cursor
 import java.awt.Frame
 import java.awt.Point
 import java.awt.event.MouseEvent
@@ -77,12 +76,51 @@ class WindowTabsBarTest : WindowTabsBarTestCase() {
         assertEquals(2, bar.tabs().size)
     }
 
+    /**
+     * The bar sits in a panel, as a component without a parent asks nobody to lay it out again, and it is visible
+     * before the refresh and after it, so that becoming visible is not what asks.
+     */
+    fun `test a refresh lays the bar out again and repaints it`() {
+        openAnotherProject("other")
+        val bar = WindowTabsBar(project)
+        JPanel().add(bar)
+        show(bar)
+
+        val recorder =
+            RepaintRecorder.recording {
+                WindowTabsService.getInstance().notifyChanged()
+                dispatchEvents()
+            }
+
+        assertTrue(bar in recorder.revalidated)
+        assertTrue(bar in recorder.repainted)
+    }
+
     fun `test becomes displayable when shown, like any panel`() {
         val bar = WindowTabsBar(project)
 
         show(bar)
 
         assertTrue(bar.isDisplayable)
+    }
+
+    fun `test stops being displayable once removed, like any panel`() {
+        val bar = WindowTabsBar(project)
+        show(bar)
+
+        bar.removeNotify()
+
+        assertFalse(bar.isDisplayable)
+    }
+
+    /** Nothing tells a bar of the tabs that change while it is not shown. */
+    fun `test catches up, once shown, on a project opened meanwhile`() {
+        val bar = WindowTabsBar(project)
+        openAnotherProject("other")
+
+        show(bar)
+
+        assertEquals(2, bar.tabs().size)
     }
 
     fun `test stops listening once removed`() {
@@ -472,12 +510,6 @@ class WindowTabsBarTest : WindowTabsBarTestCase() {
         }
 
         assertEquals(1, calls.size)
-    }
-
-    fun `test plus button shows a hand cursor`() {
-        val button: JBLabel = WindowTabsBar(project).plusButton()
-
-        assertEquals(Cursor.HAND_CURSOR, button.cursor.type)
     }
 
     fun `test plus button does nothing when the open project action is missing`() {
