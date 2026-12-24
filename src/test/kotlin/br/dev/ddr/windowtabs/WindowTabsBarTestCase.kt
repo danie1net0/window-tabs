@@ -1,5 +1,7 @@
 package br.dev.ddr.windowtabs
 
+import com.intellij.openapi.Disposable
+import com.intellij.openapi.util.Disposer
 import com.intellij.ui.components.JBLabel
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
@@ -34,6 +36,20 @@ abstract class WindowTabsBarTestCase : WindowTabsTestCase() {
         } finally {
             super.tearDown()
         }
+    }
+
+    /**
+     * Shows [bar] as a frame would and has the bar take itself down when [testEnd] comes, so that a test failing
+     * before it removes the bar leaves nothing registered. Mutation testing keeps running tests in the same JVM after
+     * such a failure, and would credit a later test that counts the bars still listening with a mutant it never
+     * exercises.
+     */
+    protected fun show(
+        bar: WindowTabsBar,
+        testEnd: Disposable = testRootDisposable,
+    ) {
+        bar.addNotify()
+        Disposer.register(testEnd) { bar.removeNotify() }
     }
 
     protected fun WindowTabsBar.strip(): TabStrip = ((getComponent(0) as JScrollPane).viewport.view as TabStrip)
