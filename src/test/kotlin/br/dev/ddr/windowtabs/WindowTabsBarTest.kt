@@ -13,7 +13,6 @@ import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
-import java.awt.Cursor
 import java.awt.Frame
 import java.awt.Point
 import java.awt.event.MouseEvent
@@ -68,28 +67,65 @@ class WindowTabsBarTest : WindowTabsBarTestCase() {
 
     fun `test refreshes when told the tabs changed while shown`() {
         val bar = WindowTabsBar(project)
-        bar.addNotify()
+        show(bar)
         openAnotherProject("other")
 
         WindowTabsService.getInstance().notifyChanged()
         dispatchEvents()
 
         assertEquals(2, bar.tabs().size)
-        bar.removeNotify()
     }
 
-    fun `test becomes displayable when added, like any panel`() {
+    /**
+     * The bar sits in a panel, as a component without a parent asks nobody to lay it out again, and it is visible
+     * before the refresh and after it, so that becoming visible is not what asks.
+     */
+    fun `test a refresh lays the bar out again and repaints it`() {
+        openAnotherProject("other")
+        val bar = WindowTabsBar(project)
+        JPanel().add(bar)
+        show(bar)
+
+        val recorder =
+            RepaintRecorder.recording {
+                WindowTabsService.getInstance().notifyChanged()
+                dispatchEvents()
+            }
+
+        assertTrue(bar in recorder.revalidated)
+        assertTrue(bar in recorder.repainted)
+    }
+
+    fun `test becomes displayable when shown, like any panel`() {
         val bar = WindowTabsBar(project)
 
-        bar.addNotify()
+        show(bar)
 
         assertTrue(bar.isDisplayable)
+    }
+
+    fun `test stops being displayable once removed, like any panel`() {
+        val bar = WindowTabsBar(project)
+        show(bar)
+
         bar.removeNotify()
+
+        assertFalse(bar.isDisplayable)
+    }
+
+    /** Nothing tells a bar of the tabs that change while it is not shown. */
+    fun `test catches up, once shown, on a project opened meanwhile`() {
+        val bar = WindowTabsBar(project)
+        openAnotherProject("other")
+
+        show(bar)
+
+        assertEquals(2, bar.tabs().size)
     }
 
     fun `test stops listening once removed`() {
         val bar = WindowTabsBar(project)
-        bar.addNotify()
+        show(bar)
         bar.removeNotify()
         openAnotherProject("other")
 
@@ -97,7 +133,6 @@ class WindowTabsBarTest : WindowTabsBarTestCase() {
         dispatchEvents()
 
         assertEquals(1, bar.tabs().size)
-        bar.removeNotify()
     }
 
     fun `test a disposed project builds no tabs`() {
@@ -190,7 +225,7 @@ class WindowTabsBarTest : WindowTabsBarTestCase() {
         val first = bar.tabs()[0]
         press(first, 10)
         move(first, first.width / 2)
-        bar.addNotify()
+        show(bar)
 
         activeWindowChanged(dialog(modal = true))
 
@@ -207,26 +242,24 @@ class WindowTabsBarTest : WindowTabsBarTestCase() {
         val first = bar.tabs()[0]
         press(first, 10)
         move(first, first.width / 2)
-        bar.addNotify()
+        show(bar)
 
         activeWindowChanged(null)
         activeWindowChanged(fakeFrame())
         activeWindowChanged(dialog(modal = false))
 
         assertSame(first, bar.strip().draggedTab)
-        bar.removeNotify()
     }
 
     fun `test a modal dialog going active leaves the strip alone without a drag`() {
         openAnotherProject("second")
         val bar = laidOut(WindowTabsBar(project))
-        bar.addNotify()
+        show(bar)
         val first = bar.tabs()[0]
 
         activeWindowChanged(dialog(modal = true))
 
         assertSame(first, bar.tabs()[0])
-        bar.removeNotify()
     }
 
     fun `test letting go over a tab the strip has since replaced does nothing`() {
@@ -334,7 +367,7 @@ class WindowTabsBarTest : WindowTabsBarTestCase() {
         move(first, first.width / 2)
         val button: Int = MouseEvent.BUTTON1
         val release = MouseEvent(first, MouseEvent.MOUSE_RELEASED, 0, 0, first.width / 2, 5, 1, false, button)
-        bar.addNotify()
+        show(bar)
 
         WindowTabsService.getInstance().notifyChanged()
         dispatchEvents()
@@ -347,7 +380,6 @@ class WindowTabsBarTest : WindowTabsBarTestCase() {
 
         assertNotSame(first, bar.tabs()[0])
         assertEquals(listOf(project, second), openProjects())
-        bar.removeNotify()
     }
 
     fun `test close button shows on hover and closes the project`() {
@@ -383,7 +415,7 @@ class WindowTabsBarTest : WindowTabsBarTestCase() {
         mouse(bar.tabs()[1], MouseEvent.MOUSE_MOVED, 10, 10)
         val before = bar.tabs()[1]
         assertTrue(before.closeButton().isVisible)
-        bar.addNotify()
+        show(bar)
 
         WindowTabsService.getInstance().notifyChanged()
         dispatchEvents()
@@ -392,7 +424,6 @@ class WindowTabsBarTest : WindowTabsBarTestCase() {
         assertNotSame(before, bar.tabs()[1])
         assertTrue(bar.tabs()[1].closeButton().isVisible)
         assertFalse(bar.tabs()[0].closeButton().isVisible)
-        bar.removeNotify()
     }
 
     fun `test the tab sliding under the mouse after a close shows hover`() {
@@ -400,7 +431,7 @@ class WindowTabsBarTest : WindowTabsBarTestCase() {
         openAnotherProject("third")
         val bar = laidOut(WindowTabsBar(project))
         mouse(bar.tabs()[1], MouseEvent.MOUSE_MOVED, bar.tabs()[1].width * 3 / 4, 10)
-        bar.addNotify()
+        show(bar)
 
         WindowTabsService.getInstance().close(second)
         dispatchEvents()
@@ -408,7 +439,6 @@ class WindowTabsBarTest : WindowTabsBarTestCase() {
 
         assertEquals(2, bar.tabs().size)
         assertTrue(bar.tabs()[1].closeButton().isVisible)
-        bar.removeNotify()
     }
 
     fun `test the event shows where the mouse is when the mouse cannot say`() {
@@ -480,12 +510,6 @@ class WindowTabsBarTest : WindowTabsBarTestCase() {
         }
 
         assertEquals(1, calls.size)
-    }
-
-    fun `test plus button shows a hand cursor`() {
-        val button: JBLabel = WindowTabsBar(project).plusButton()
-
-        assertEquals(Cursor.HAND_CURSOR, button.cursor.type)
     }
 
     fun `test plus button does nothing when the open project action is missing`() {

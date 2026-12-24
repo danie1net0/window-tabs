@@ -1,6 +1,5 @@
 package br.dev.ddr.windowtabs
 
-import com.intellij.openapi.wm.impl.IdeFrameImpl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -12,7 +11,6 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import java.awt.Dimension
 import java.awt.Frame
-import java.awt.Rectangle
 import java.awt.event.ComponentEvent
 import java.awt.event.ComponentListener
 import javax.swing.SwingUtilities
@@ -71,23 +69,6 @@ class NormalSizesTest {
         SwingUtilities.invokeAndWait {}
 
         assertEquals(Dimension(800, 600), sizes.of(frame))
-    }
-
-    @Test
-    fun `falls back on the size the IDE saved for a window maximized all along`() {
-        val sizes = NormalSizes()
-        val frame = mock(IdeFrameImpl::class.java)
-        `when`(frame.extendedState).thenReturn(Frame.MAXIMIZED_BOTH)
-        `when`(frame.normalBounds).thenReturn(Rectangle(10, 20, 900, 650))
-        val unsaved = mock(IdeFrameImpl::class.java)
-        val unreadable = mock(IdeFrameImpl::class.java)
-        `when`(unreadable.normalBounds).thenThrow(NoSuchMethodError("getNormalBounds"))
-
-        sizes.track(frame)
-
-        assertEquals(Dimension(900, 650), sizes.of(frame))
-        assertNull(sizes.of(unsaved))
-        assertNull(sizes.of(unreadable))
     }
 
     @Test

@@ -28,6 +28,18 @@ class WindowTabsCloseListenerTest : WindowTabsTestCase() {
         assertEquals(2, reads)
     }
 
+    fun `test a closed project is off the list the next start reopens, even while still listed as open`() {
+        val other = openAnotherProject("other")
+        LastSession.getInstance().remember(listOf(project, other))
+
+        WindowTabsCloseListener().projectClosed(other)
+
+        assertEquals(
+            listOf(keyOf(project)),
+            LastSession.getInstance().projects().map { reopened: WindowTab.Reopening -> reopened.path },
+        )
+    }
+
     fun `test a project closing hands its neighbour the screen`() {
         val other = openAnotherProject("neighbour")
         val windowManager = fakeWindowManager()

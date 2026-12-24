@@ -32,6 +32,7 @@ abstract class WindowTabsTestCase : HeavyPlatformTestCase() {
     override fun setUp() {
         super.setUp()
         WindowTabsSettings.getInstance().loadState(WindowTabsSettings.Options())
+        LastSession.getInstance().loadState(LastSession.Projects())
         WindowTabsService.getInstance().expectReopening(emptyList())
         WindowTabsService.getInstance().order = WindowTabsService.savedOrder()
         WindowTabsService.getInstance().isMac = false

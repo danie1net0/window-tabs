@@ -269,8 +269,7 @@ class FrameArrangerTest : WindowTabsTestCase() {
     }
 
     fun `test nothing comes back while the IDE exits`() {
-        val realExiting = service.exiting
-        service.exiting = { true }
+        service.exiting = true
 
         try {
             val neighbour = closeBeside(Frame.NORMAL, Frame.ICONIFIED)
@@ -278,7 +277,7 @@ class FrameArrangerTest : WindowTabsTestCase() {
             verify(neighbour, never()).extendedState = anyInt()
             assertEmpty(focused)
         } finally {
-            service.exiting = realExiting
+            service.exiting = false
         }
     }
 

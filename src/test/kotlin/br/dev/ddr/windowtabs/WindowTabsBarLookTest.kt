@@ -2,9 +2,11 @@ package br.dev.ddr.windowtabs
 
 import com.intellij.ide.RecentProjectsManagerBase
 import com.intellij.testFramework.PlatformTestUtil
+import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBUI
 import java.awt.Color
 import java.awt.Component
+import java.awt.Cursor
 import java.awt.Point
 import java.awt.event.MouseEvent
 import java.awt.image.BufferedImage
@@ -14,7 +16,7 @@ import javax.swing.Icon
 import javax.swing.JPanel
 import javax.swing.JScrollPane
 
-/** How the strip looks: what it paints, how its tabs are styled and which icons they carry. */
+/** How the strip looks: what it paints, how its tabs and plus button are styled and which icons the tabs carry. */
 class WindowTabsBarLookTest : WindowTabsBarTestCase() {
     fun `test paints selected, hovered, plain and reopening tabs`() {
         openAnotherProject("hovered")
@@ -135,6 +137,29 @@ class WindowTabsBarLookTest : WindowTabsBarTestCase() {
         val scrollPane = WindowTabsBar(project).getComponent(0) as JScrollPane
 
         assertEquals(JBUI.emptyInsets(), scrollPane.insets)
+    }
+
+    /** The bar paints the strip's background itself, which an opaque scrolling area or viewport would paint over. */
+    fun `test the bar is opaque and shows through its scrolling area and viewport`() {
+        val bar = WindowTabsBar(project)
+        val scrollPane = bar.getComponent(0) as JScrollPane
+
+        assertTrue(bar.isOpaque)
+        assertFalse(scrollPane.isOpaque)
+        assertFalse(scrollPane.viewport.isOpaque)
+    }
+
+    fun `test plus button shows a hand cursor`() {
+        val button: JBLabel = WindowTabsBar(project).plusButton()
+
+        assertEquals(Cursor.HAND_CURSOR, button.cursor.type)
+    }
+
+    fun `test plus button says what it opens and keeps its distance from the tabs and the window's edge`() {
+        val button: JBLabel = WindowTabsBar(project).plusButton()
+
+        assertEquals("Open project", button.toolTipText)
+        assertEquals(JBUI.insets(0, 10), button.insets)
     }
 
     fun `test a tab's title, close button and spacer start out styled and hidden`() {
