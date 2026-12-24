@@ -5,6 +5,8 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-24
+
 ### Changed
 
 - The plugin no longer calls internal IDE API, which JetBrains Marketplace does not accept. It keeps its own record
@@ -102,7 +104,8 @@ and versions follow [Semantic Versioning](https://semver.org).
 - While the IDE reopens the last session, the projects still on their way show as dimmed tabs.
 - Exceptions and UI freezes attributed to the plugin can be reported to JetBrains Marketplace.
 
-[Unreleased]: https://gitlab.com/danie1net0/window-tabs/-/compare/v0.3.1...master
+[Unreleased]: https://gitlab.com/danie1net0/window-tabs/-/compare/v0.3.2...master
+[0.3.2]: https://gitlab.com/danie1net0/window-tabs/-/compare/v0.3.1...v0.3.2
 [0.3.1]: https://gitlab.com/danie1net0/window-tabs/-/compare/v0.3.0...v0.3.1
 [0.3.0]: https://gitlab.com/danie1net0/window-tabs/-/compare/v0.2.0...v0.3.0
 [0.2.0]: https://gitlab.com/danie1net0/window-tabs/-/compare/v0.1.0...v0.2.0
