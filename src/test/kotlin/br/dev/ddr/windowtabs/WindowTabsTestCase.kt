@@ -49,10 +49,13 @@ abstract class WindowTabsTestCase : HeavyPlatformTestCase() {
     /** The key the strip files [project] under, which for the test framework's own project is its .ipr file. */
     protected fun keyOf(project: Project): String = WindowTab.Open(project).key
 
+    /**
+     * The folder itself is called [name], inside a temporary one, with no .idea/.name: a busy CI runner once failed to
+     * read that file, and the platform then names the project after its folder.
+     */
     protected fun openAnotherProject(name: String): Project {
-        val directory = Files.createTempDirectory(name)
+        val directory = Files.createTempDirectory("window-tabs").resolve(name)
         Files.createDirectories(directory.resolve(".idea"))
-        Files.writeString(directory.resolve(".idea/.name"), name)
 
         val opened = PlatformTestUtil.loadAndOpenProject(directory, testRootDisposable)
         // Opening queues platform tasks (VCS refreshing the main menu) that cast WindowManager to WindowManagerEx:
