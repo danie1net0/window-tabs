@@ -42,14 +42,13 @@ turns the strip on for macOS, where it starts off because the IDE can already me
 Each project is still its own window; the plugin makes switching between them feel like switching tabs.
 
 <p align="center">
-  <img src="art/marketplace-screenshot.png" alt="An IDE window with a tab strip listing four open projects: storefront-api, billing-worker, admin-dashboard and docs-site" width="720">
+  <img src="art/marketplace/1-tab-switch.gif" alt="Clicking through four project tabs in an IDE window: storefront-api, billing-worker, admin-dashboard and docs-site" width="800">
 </p>
 
 ## Install
 
-Download `window-tabs-<version>.zip` from the artifacts of the latest
-[`build` job](https://gitlab.com/danie1net0/window-tabs/-/pipelines), or build it yourself (below). Then, in the IDE:
-**Settings → Plugins → ⚙ → Install Plugin from Disk…** and pick the zip. No restart needed.
+Install [Window Tabs](https://plugins.jetbrains.com/plugin/35844-window-tabs) from JetBrains Marketplace: in the IDE,
+open **Settings → Plugins → Marketplace**, search for **Window Tabs** and click **Install**. No restart needed.
 
 ## Linux / GNOME
 
