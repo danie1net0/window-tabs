@@ -109,7 +109,7 @@ downloads several GB the first time):
 ```
 
 The GitLab pipeline runs `ktlint` and `detekt`, then `test` and `verify`, and finally `build`, which keeps the zip as
-an artifact. On the GitHub mirror, the `Windows` workflow runs the same tests on Windows.
+an artifact for the project's developers. On the GitHub mirror, the `Windows` workflow runs the same tests on Windows.
 
 ## Error reports
 
