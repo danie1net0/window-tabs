@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+
+- The plugin icon is a plain window with three coloured tabs, drawn for the light and the dark theme, so it can be
+  made out at the size of the plugin list.
+
 ## [0.3.2] - 2026-12-24
 
 ### Changed
