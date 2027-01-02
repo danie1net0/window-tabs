@@ -112,6 +112,8 @@ build:
   script:
     - ./gradlew buildPlugin
   artifacts:
+    # Anyone can download the artifacts of a public project by default; users get the plugin from JetBrains Marketplace.
+    access: developer
     name: window-tabs-$CI_COMMIT_SHORT_SHA
     paths:
       - build/distributions/*.zip
@@ -134,6 +136,8 @@ sign:
     - ./gradlew verifyPluginSignature
     - ./gradlew getChangelog --project-version="$VERSION" --no-header --no-links --console=plain -q > release-notes.md
   artifacts:
+    # The signed zip is the plugin too, so it is closed to the public like the one of the build job.
+    access: developer
     paths:
       - build/distributions/*-signed.zip
       - release-notes.md

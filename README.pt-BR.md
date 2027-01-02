@@ -109,7 +109,8 @@ baixa vários GB na primeira vez):
 ```
 
 O pipeline do GitLab roda `ktlint` e `detekt`, depois `test` e `verify`, e por fim `build`, que guarda o zip como
-artifact. No espelho do GitHub, o workflow `Windows` roda os mesmos testes no Windows.
+artifact para os desenvolvedores do projeto. No espelho do GitHub, o workflow `Windows` roda os mesmos testes no
+Windows.
 
 ## Relatórios de erro
 
